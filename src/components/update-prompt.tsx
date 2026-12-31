@@ -3,9 +3,8 @@ import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Image } from 'expo-image';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View, AppState } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { absolute, api } from '@/lib/api';
@@ -34,8 +33,6 @@ export function compareVersions(a: string, b: string) {
  * When dismissed via "Later", a compact jiggling badge stays on the bottom-right.
  */
 export function UpdatePrompt() {
-  const net = useNetworkState();
-  const online = !!net.isConnected && net.isInternetReachable !== false;
   const checked = useRef(false);
   const [info, setInfo] = useState<AppVersion | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -55,18 +52,27 @@ export function UpdatePrompt() {
       }
       return;
     }
-    if (!online || checked.current) return;
-    checked.current = true;
-    api
-      .version()
-      .then((v) => {
-        const url = Platform.OS === 'ios' ? v.iosUrl : v.androidUrl;
-        if (url && compareVersions(v.latest, currentVersion) > 0) setInfo(v);
-      })
-      .catch(() => {
-        checked.current = false;
-      });
-  }, [online]);
+
+    const check = () => {
+      if (checked.current) return;
+      checked.current = true;
+      api
+        .version()
+        .then((v) => {
+          const url = Platform.OS === 'ios' ? v.iosUrl : v.androidUrl;
+          if (url && compareVersions(v.latest, currentVersion) > 0) setInfo(v);
+        })
+        .catch(() => {
+          checked.current = false;
+        });
+    };
+
+    check();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => sub.remove();
+  }, []);
 
   if (!info) return null;
   const forced = compareVersions(info.minRequired, currentVersion) > 0;

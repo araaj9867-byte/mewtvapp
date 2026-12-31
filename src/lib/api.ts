@@ -54,7 +54,8 @@ export const api = {
     try {
       const res = await fetch(`${EMBED_BASE}/app/version.json?t=${Date.now()}`, {
         signal: ctrl.signal,
-        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
       });
       if (!res.ok) throw new Error(`Version check failed (${res.status})`);
       return (await res.json()) as AppVersion;
