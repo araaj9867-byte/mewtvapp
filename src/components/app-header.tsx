@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Animated, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { randomAnimeId } from '@/lib/anilist';
 import { useAccount } from '@/lib/auth';
@@ -59,24 +59,26 @@ type Collapse = ReturnType<typeof useCollapsibleHeader>;
  */
 export function AppHeader({ back, collapse, title, children }: { back?: boolean; collapse?: Collapse; title?: string; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compact = width < 410;
   const body = (
     <>
-      <View style={s.row}>
-        {back && <SquareButton onPress={goBack} label="Go back" icon={<Icon ios="chevron.left" md="arrow_back" size={20} />} />}
+      <View style={[s.row, compact && s.rowCompact]}>
+        {back && <SquareButton compact={compact} onPress={goBack} label="Go back" icon={<Icon ios="chevron.left" md="arrow_back" size={compact ? 18 : 20} />} />}
         {title ? (
           <Text style={s.title} accessibilityRole="header" numberOfLines={1}>
             {title}
           </Text>
         ) : (
-          <Pressable onPress={() => router.navigate('/')} hitSlop={6} style={s.brand} accessibilityRole="button" accessibilityLabel="MewTV home">
-            <Image source={require('@/assets/images/splash-icon.png')} style={s.logo} contentFit="contain" />
-            <Wordmark size={21} />
+          <Pressable onPress={() => router.navigate('/')} hitSlop={6} style={[s.brand, compact && s.brandCompact]} accessibilityRole="button" accessibilityLabel="MewTV home">
+            <Image source={require('@/assets/images/splash-icon.png')} style={[s.logo, compact && s.logoCompact]} contentFit="contain" />
+            <Wordmark size={compact ? 16 : 21} />
           </Pressable>
         )}
-        <View style={{ flex: 1 }} />
-        {!back && !title && <ModeSwitch />}
-        {title ? <SquareButton onPress={() => router.push('/account')} label="Settings" icon={<Icon ios="gearshape.fill" md="settings" size={19} />} /> : <RandomButton />}
-        <AccountButton />
+        <View style={{ flex: 1, minWidth: 4 }} />
+        {!back && !title && <ModeSwitch compact={compact} />}
+        {title ? <SquareButton compact={compact} onPress={() => router.push('/account')} label="Settings" icon={<Icon ios="gearshape.fill" md="settings" size={compact ? 17 : 19} />} /> : <RandomButton compact={compact} />}
+        <AccountButton compact={compact} />
       </View>
       {children}
     </>
@@ -90,29 +92,29 @@ export function AppHeader({ back, collapse, title, children }: { back?: boolean;
   );
 }
 
-function SquareButton({ onPress, label, icon, busy }: { onPress: () => void; label: string; icon: ReactNode; busy?: boolean }) {
+function SquareButton({ onPress, label, icon, busy, compact }: { onPress: () => void; label: string; icon: ReactNode; busy?: boolean; compact?: boolean }) {
   return (
-    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [s.square, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
+    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [s.square, compact && s.squareCompact, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
       {busy ? <ActivityIndicator size="small" color={colors.text} /> : icon}
     </Pressable>
   );
 }
 
-function ModeSwitch() {
+function ModeSwitch({ compact }: { compact?: boolean }) {
   const mode = useAppMode();
   return (
-    <View style={s.modePill} accessibilityRole="tablist">
+    <View style={[s.modePill, compact && s.modePillCompact]} accessibilityRole="tablist">
       {(['movies', 'anime'] as const).map((m) => {
         const active = mode === m;
         return (
           <Pressable
             key={m}
             onPress={() => setAppMode(m)}
-            style={[s.modeOpt, active && s.modeOptOn]}
+            style={[s.modeOpt, compact && s.modeOptCompact, active && s.modeOptOn]}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={m === 'movies' ? 'Switch to Movies' : 'Switch to Anime'}>
-            <Text style={[s.modeTxt, active && s.modeTxtOn]}>{m === 'movies' ? 'Movies' : 'Anime'}</Text>
+            <Text style={[s.modeTxt, compact && s.modeTxtCompact, active && s.modeTxtOn]}>{m === 'movies' ? 'Movies' : 'Anime'}</Text>
           </Pressable>
         );
       })}
@@ -120,7 +122,7 @@ function ModeSwitch() {
   );
 }
 
-function RandomButton() {
+function RandomButton({ compact }: { compact?: boolean }) {
   const mode = useAppMode();
   const [busy, setBusy] = useState(false);
   const roll = async () => {
@@ -146,19 +148,19 @@ function RandomButton() {
       setBusy(false);
     }
   };
-  return <SquareButton onPress={roll} busy={busy} label={mode === 'movies' ? 'Open a random movie' : 'Open a random anime'} icon={<Icon ios="shuffle" md="shuffle" size={19} />} />;
+  return <SquareButton compact={compact} onPress={roll} busy={busy} label={mode === 'movies' ? 'Open a random movie' : 'Open a random anime'} icon={<Icon ios="shuffle" md="shuffle" size={compact ? 17 : 19} />} />;
 }
 
-function AccountButton() {
+function AccountButton({ compact }: { compact?: boolean }) {
   const account = useAccount();
   return (
-    <Pressable onPress={() => router.push('/account')} hitSlop={4} style={({ pressed }) => [s.square, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={account ? `Account: ${account.name}` : 'Sign in'}>
+    <Pressable onPress={() => router.push('/account')} hitSlop={4} style={({ pressed }) => [s.square, compact && s.squareCompact, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={account ? `Account: ${account.name}` : 'Sign in'}>
       {account?.avatar ? (
         <Image source={account.avatar} style={s.avatarImg} contentFit="cover" />
       ) : account ? (
         <Text style={s.initial}>{account.name.trim()[0]?.toUpperCase() ?? '?'}</Text>
       ) : (
-        <Icon ios="person" md="person_outline" size={20} />
+        <Icon ios="person" md="person_outline" size={compact ? 18 : 20} />
       )}
     </Pressable>
   );
@@ -168,9 +170,12 @@ const s = StyleSheet.create({
   bar: { backgroundColor: colors.bg, zIndex: 30 },
   floating: { position: 'absolute', top: 0, left: 0, right: 0 },
   row: { height: HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 4 },
-  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colors.text, paddingVertical: 4 },
+  rowCompact: { gap: 6, paddingHorizontal: 12 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 4, flexShrink: 1 },
+  brandCompact: { gap: 6 },
+  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colors.text, paddingVertical: 4, flexShrink: 1 },
   logo: { width: 30, height: 30 },
+  logoCompact: { width: 22, height: 22 },
   square: {
     width: 42,
     height: 42,
@@ -181,6 +186,11 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.03)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.14)',
+  },
+  squareCompact: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
   },
   avatarImg: { width: '100%', height: '100%' },
   initial: { fontSize: 16, fontWeight: '800', color: colors.text },
@@ -195,10 +205,19 @@ const s = StyleSheet.create({
     padding: 3,
     gap: 2,
   },
+  modePillCompact: {
+    borderRadius: 10,
+    padding: 2,
+  },
   modeOpt: {
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 9,
+  },
+  modeOptCompact: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
   modeOptOn: {
     backgroundColor: '#fff',
@@ -207,6 +226,9 @@ const s = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: colors.muted,
+  },
+  modeTxtCompact: {
+    fontSize: 11,
   },
   modeTxtOn: {
     color: '#000',
