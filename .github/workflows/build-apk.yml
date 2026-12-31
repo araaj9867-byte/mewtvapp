@@ -102,3 +102,24 @@ jobs:
           body: Automated Android APK build for MewTV v${{ steps.ver.outputs.version }}.
           files: MewTV.apk
           make_latest: true
+
+      - name: Update version.json on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASS: ${{ secrets.VPS_PASS }}
+          APP_VER: ${{ steps.ver.outputs.version }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_PASS" ]; then
+            echo "VPS secrets not configured, skipping."
+            exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass jq
+          jq -n \
+            --arg latest "$APP_VER" \
+            --arg minRequired "1.0.0" \
+            --arg message "${COMMIT_MSG:-New MewTV update available.}" \
+            --arg androidUrl "https://github.com/araaj9867-byte/mewtvapp/releases/latest/download/MewTV.apk" \
+            '{latest: $latest, minRequired: $minRequired, message: $message, androidUrl: $androidUrl, iosUrl: ""}' > version.json
+          sshpass -p "$VPS_PASS" scp -o StrictHostKeyChecking=no version.json "$VPS_USER@$VPS_HOST:/www/wwwroot/goembed.site/embed-frontend/player/public/app/version.json"
