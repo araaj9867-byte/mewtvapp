@@ -5,11 +5,15 @@ import { Image } from 'expo-image';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { absolute, api } from '@/lib/api';
 import type { AppVersion } from '@/lib/types';
 import { colors, mono, radius, type } from '@/theme';
+import { BOTTOM_BAR_HEIGHT } from './bottom-bar';
 import { PillButton } from './buttons';
+import { Icon } from './icon';
 
 const currentVersion = Application.nativeApplicationVersion || Constants.expoConfig?.version || '1.0.0';
 
@@ -27,7 +31,7 @@ export function compareVersions(a: string, b: string) {
 /**
  * As soon as the phone is online, read /app/version.json from the server.
  * If a newer build exists, show "Update available" and download/install in-app on Android.
- * If the installed build is older than minRequired, the popup can't be closed.
+ * When dismissed via "Later", a compact jiggling badge stays on the bottom-right.
  */
 export function UpdatePrompt() {
   const net = useNetworkState();
@@ -40,13 +44,12 @@ export function UpdatePrompt() {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    // Allow previewing the modal in web via ?previewUpdate=1
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.location.search.includes('previewUpdate=1')) {
         setInfo({
-          latest: '1.0.2',
+          latest: '1.0.3',
           minRequired: '1.0.0',
-          message: 'In-app APK updater, mobile header fix, and 1080p subtitle improvements.',
+          message: 'Anime tab fixes, jiggling update pill, and in-app APK updater.',
           androidUrl: 'https://github.com/araaj9867-byte/mewtvapp/releases/latest/download/MewTV.apk',
         });
       }
@@ -61,7 +64,7 @@ export function UpdatePrompt() {
         if (url && compareVersions(v.latest, currentVersion) > 0) setInfo(v);
       })
       .catch(() => {
-        checked.current = false; // try again on the next reconnect
+        checked.current = false;
       });
   }, [online]);
 
@@ -83,7 +86,6 @@ export function UpdatePrompt() {
     setErr(null);
     try {
       const dest = `${FileSystem.cacheDirectory}MewTV-update.apk`;
-      // Remove any stale partial APK first
       await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
 
       const dl = FileSystem.createDownloadResumable(targetUrl, dest, {}, (dp) => {
@@ -99,7 +101,7 @@ export function UpdatePrompt() {
       try {
         await IntentLauncher.startActivityAsync('android.intent.action.INSTALL_PACKAGE', {
           data: contentUri,
-          flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+          flags: 1,
         });
       } catch {
         await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
@@ -109,7 +111,7 @@ export function UpdatePrompt() {
         });
       }
     } catch {
-      setErr('In-app install failed. Try again or download manually.');
+      setErr('In-app install failed. Try again.');
     } finally {
       setDownloading(false);
     }
@@ -117,9 +119,13 @@ export function UpdatePrompt() {
 
   const pct = Math.round(progress * 100);
 
+  if (!visible) {
+    return <FloatingUpdatePill version={info.latest} onPress={() => setDismissed(false)} />;
+  }
+
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="fade"
       statusBarTranslucent
@@ -178,6 +184,45 @@ export function UpdatePrompt() {
         </View>
       </View>
     </Modal>
+  );
+}
+
+/** Compact floating pill that gently jiggles on the bottom-right after "Later" is tapped. */
+function FloatingUpdatePill({ version, onPress }: { version: string; onPress: () => void }) {
+  const insets = useSafeAreaInsets();
+  const reduce = useReducedMotion();
+  const tilt = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduce) return;
+    tilt.value = withRepeat(
+      withSequence(
+        withDelay(1800, withTiming(-4, { duration: 70 })),
+        withTiming(4, { duration: 70 }),
+        withTiming(-3, { duration: 65 }),
+        withTiming(3, { duration: 65 }),
+        withTiming(0, { duration: 70 }),
+      ),
+      -1,
+      false,
+    );
+  }, [reduce, tilt]);
+
+  const anim = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${tilt.value}deg` }],
+  }));
+
+  return (
+    <Animated.View style={[s.floatWrap, { bottom: BOTTOM_BAR_HEIGHT + Math.max(insets.bottom, 6) + 12 }, anim]}>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [s.floatPill, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}
+        accessibilityRole="button"
+        accessibilityLabel={`New update v${version} available`}>
+        <Icon ios="arrow.down.circle.fill" md="system_update" size={14} color="#000" />
+        <Text style={s.floatTxt}>Update v{version}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -260,5 +305,31 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 2,
+  },
+  floatWrap: {
+    position: 'absolute',
+    right: 14,
+    zIndex: 50,
+  },
+  floatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
+  },
+  floatTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#000000',
   },
 });

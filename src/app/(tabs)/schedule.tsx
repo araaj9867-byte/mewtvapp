@@ -1,14 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Animated, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useEffect, useMemo, useState } from 'react';
+import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { formatName, openAl } from '@/components/al-cards';
 import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
 import { SectionHeading } from '@/components/bits';
 import { ToggleChip } from '@/components/buttons';
 import { PosterCard } from '@/components/cards';
 import { ErrorState, Skeleton } from '@/components/states';
+import { airing, coverOf, titleOf, type AlAiring } from '@/lib/anilist';
+import { useAppMode } from '@/lib/mode';
 import { fetchReleases } from '@/lib/tmdb';
-import { colors } from '@/theme';
+import { colors, mono, radius, type } from '@/theme';
 
 const KINDS = [
   { key: 'upcoming', label: 'Upcoming Movies', title: 'Upcoming Movies', sub: 'Arriving soon in theaters' },
@@ -18,9 +22,32 @@ const KINDS = [
 
 type ReleaseKind = (typeof KINDS)[number]['key'];
 
+const DAY = 24 * 60 * 60 * 1000;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CHIPS_H = 44;
 
-export default function ReleasesScreen() {
+function startOfDay(d: Date) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+const timeOf = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+function countdown(unix: number, now: number) {
+  const diff = unix * 1000 - now;
+  if (diff <= 0) return 'Aired';
+  const h = Math.floor(diff / 3_600_000);
+  const m = Math.floor((diff % 3_600_000) / 60_000);
+  return h > 0 ? `in ${h}h ${m}m` : `in ${m}m`;
+}
+
+export default function ScheduleOrReleasesScreen() {
+  const mode = useAppMode();
+  return mode === 'anime' ? <AnimeScheduleView /> : <ReleasesView />;
+}
+
+function ReleasesView() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [kind, setKind] = useState<ReleaseKind>('upcoming');
@@ -74,7 +101,99 @@ export default function ReleasesScreen() {
   );
 }
 
+function AnimeScheduleView() {
+  const insets = useSafeAreaInsets();
+  const [today] = useState(() => startOfDay(new Date()));
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => new Date(today.getTime() + i * DAY)), [today]);
+  const [selected, setSelected] = useState(0);
+  const hdr = useCollapsibleHeader(CHIPS_H);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const from = Math.floor(days[selected].getTime() / 1000);
+  const q = useQuery({
+    queryKey: ['airing', from],
+    queryFn: () => airing(from - 1, from + 24 * 3600),
+    staleTime: 10 * 60_000,
+  });
+
+  return (
+    <View style={s.root}>
+      {q.isPending ? (
+        <View style={{ padding: 16, paddingTop: hdr.height + 8, gap: 12 }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} width="100%" height={92} />
+          ))}
+        </View>
+      ) : q.isError ? (
+        <View style={{ flex: 1, paddingTop: hdr.height }}>
+          <ErrorState message="Schedule load nahi hua. Internet check karo." onRetry={() => q.refetch()} />
+        </View>
+      ) : (
+        <Animated.FlatList
+          {...hdr.scrollProps}
+          data={q.data ?? []}
+          keyExtractor={(item: AlAiring) => String(item.id)}
+          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 10 }}
+          refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.text} />}
+          ListHeaderComponent={<SectionHeading title="Airing Schedule" subtitle="Episode release times in your timezone" />}
+          renderItem={({ item }: { item: AlAiring }) => (
+            <Pressable
+              onPress={() => openAl(item.media)}
+              style={({ pressed }) => [s.row, pressed && { opacity: 0.85 }]}
+              accessibilityRole="button">
+              <Image source={coverOf(item.media) ?? undefined} style={s.thumb} contentFit="cover" />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={type.title} numberOfLines={2}>
+                  {titleOf(item.media)}
+                </Text>
+                <Text style={type.small}>
+                  {formatName(item.media)} · Ep {item.episode}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 3 }}>
+                <Text style={s.time}>{timeOf(item.airingAt)}</Text>
+                <Text style={s.cd}>{countdown(item.airingAt, now)}</Text>
+              </View>
+            </Pressable>
+          )}
+        />
+      )}
+
+      <AppHeader collapse={hdr}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+          {days.map((d, i) => (
+            <ToggleChip
+              key={d.toISOString()}
+              label={i === 0 ? 'Today' : `${WEEKDAYS[d.getDay()]} ${d.getDate()}`}
+              active={selected === i}
+              onPress={() => setSelected(i)}
+            />
+          ))}
+        </ScrollView>
+      </AppHeader>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   chips: { paddingHorizontal: 16, paddingBottom: 8, gap: 8, alignItems: 'center' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  thumb: { width: 52, height: 74, borderRadius: radius.sm, backgroundColor: colors.surface },
+  time: { fontFamily: mono, fontSize: 13, fontWeight: '700', color: colors.text },
+  cd: { fontFamily: mono, fontSize: 11, color: colors.muted },
 });

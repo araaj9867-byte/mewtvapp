@@ -3,7 +3,9 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AlRow } from '@/components/al-cards';
 import { api } from '@/lib/api';
+import { exploreAnime } from '@/lib/anilist';
 import { useAppMode } from '@/lib/mode';
 import { colors, radius, type } from '@/theme';
 import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
@@ -14,8 +16,9 @@ import { Icon } from '@/components/icon';
 import { Rail } from '@/components/rails';
 import { ErrorState, Skeleton } from '@/components/states';
 
-const QUICK = ['Action', 'Sci-Fi', 'Thriller', 'Comedy', 'Horror', 'Drama', 'Romance', 'Crime', 'Mystery', 'Animation'];
-const GENRES = [
+const QUICK_MOVIES = ['Action', 'Sci-Fi', 'Thriller', 'Comedy', 'Horror', 'Drama', 'Romance', 'Crime', 'Mystery', 'Animation'];
+const QUICK_ANIME = ['Action', 'Fantasy', 'Romance', 'Comedy', 'Sci-Fi', 'Horror', 'Isekai', 'Sports', 'Mystery', 'Slice of Life'];
+const GENRES_MOVIES = [
   { name: 'Action', icon: ['bolt.fill', 'bolt'] },
   { name: 'Romance', icon: ['heart.fill', 'favorite'] },
   { name: 'Comedy', icon: ['face.smiling', 'mood'] },
@@ -23,6 +26,16 @@ const GENRES = [
   { name: 'Horror', icon: ['moon.fill', 'dark_mode'] },
   { name: 'Sci-Fi', icon: ['sparkles', 'rocket_launch'] },
   { name: 'Crime', icon: ['shield.fill', 'gavel'] },
+  { name: 'Mystery', icon: ['magnifyingglass', 'search'] },
+] as const;
+const GENRES_ANIME = [
+  { name: 'Action', icon: ['bolt.fill', 'bolt'] },
+  { name: 'Romance', icon: ['heart.fill', 'favorite'] },
+  { name: 'Comedy', icon: ['face.smiling', 'mood'] },
+  { name: 'Fantasy', icon: ['wand.and.stars', 'auto_fix_high'] },
+  { name: 'Horror', icon: ['moon.fill', 'dark_mode'] },
+  { name: 'Sci-Fi', icon: ['sparkles', 'rocket_launch'] },
+  { name: 'Sports', icon: ['figure.run', 'sports_soccer'] },
   { name: 'Mystery', icon: ['magnifyingglass', 'search'] },
 ] as const;
 
@@ -98,7 +111,7 @@ export default function ExploreScreen() {
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder="Search movies, TV shows, genres…"
+            placeholder={mode === 'anime' ? 'Search anime, genres…' : 'Search movies, TV shows, genres…'}
             placeholderTextColor={colors.muted}
             style={s.input}
             autoCorrect={false}
@@ -115,7 +128,7 @@ export default function ExploreScreen() {
         </View>
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quick} keyboardShouldPersistTaps="handled">
-            {QUICK.map((g) => (
+            {(mode === 'anime' ? QUICK_ANIME : QUICK_MOVIES).map((g) => (
               <ToggleChip key={g} label={g} active={query.toLowerCase() === g.toLowerCase()} onPress={() => setText(query.toLowerCase() === g.toLowerCase() ? '' : g)} />
             ))}
           </ScrollView>
@@ -125,10 +138,17 @@ export default function ExploreScreen() {
   );
 }
 
-/** Shown before the user types: genre tiles and TMDB lists. */
+/** Shown before the user types: genre tiles and TMDB or AniList lists. */
 function Browse({ onGenre, bottom, hdr }: { onGenre: (g: string) => void; bottom: number; hdr: ReturnType<typeof useCollapsibleHeader> }) {
   const mode = useAppMode();
-  const { data, isPending, isError, refetch } = useQuery({ queryKey: ['explore-home', mode], queryFn: api.home, staleTime: 10 * 60_000 });
+  const isAnime = mode === 'anime';
+  const moviesQ = useQuery({ queryKey: ['explore-home', 'movies'], queryFn: api.home, enabled: !isAnime, staleTime: 10 * 60_000 });
+  const animeQ = useQuery({ queryKey: ['explore-home', 'anime'], queryFn: exploreAnime, enabled: isAnime, staleTime: 30 * 60_000 });
+  const isPending = isAnime ? animeQ.isPending : moviesQ.isPending;
+  const isError = isAnime ? animeQ.isError : moviesQ.isError;
+  const refetch = isAnime ? animeQ.refetch : moviesQ.refetch;
+  const genres = isAnime ? GENRES_ANIME : GENRES_MOVIES;
+
   return (
     <Animated.ScrollView
       {...hdr.scrollProps}
@@ -138,7 +158,7 @@ function Browse({ onGenre, bottom, hdr }: { onGenre: (g: string) => void; bottom
       keyboardDismissMode="on-drag">
       <SectionHeading title="Browse by Genre" subtitle="Tap a genre to see matching titles" />
       <View style={s.genreGrid}>
-        {GENRES.map((g) => (
+        {genres.map((g) => (
           <Pressable
             key={g.name}
             onPress={() => onGenre(g.name)}
@@ -163,14 +183,21 @@ function Browse({ onGenre, bottom, hdr }: { onGenre: (g: string) => void; bottom
           </View>
         </View>
       ) : isError ? (
-        <ErrorState message="Lists load nahi hui. Internet check karo." onRetry={() => refetch()} />
-      ) : (
+        <ErrorState message="Lists load nahi hui. Internet check karo." onRetry={() => { refetch(); }} />
+      ) : isAnime && animeQ.data ? (
         <>
-          {data.rows.map((row) => (
+          <AlRow title={`Popular in ${animeQ.data.season}`} subtitle="This season's most watched" items={animeQ.data.seasonal} />
+          <AlRow title="Top Rated of All Time" subtitle="Highest scored on AniList" items={animeQ.data.top} />
+          <AlRow title="Coming Soon" subtitle="Most anticipated upcoming anime" items={animeQ.data.upcoming} />
+          <AlRow title="Popular Movies" subtitle="Feature-length anime films" items={animeQ.data.movies} />
+        </>
+      ) : moviesQ.data ? (
+        <>
+          {moviesQ.data.rows.map((row) => (
             <Rail key={row.key} title={row.title} subtitle={row.subtitle} items={row.items} layout={row.layout} />
           ))}
         </>
-      )}
+      ) : null}
     </Animated.ScrollView>
   );
 }
