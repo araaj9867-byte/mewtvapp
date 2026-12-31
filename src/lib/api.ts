@@ -93,7 +93,7 @@ export function embedUrl(opts: {
     const skip = opts.autoSkip === false ? 0 : 1;
     const ep = Math.max(1, opts.episode || 1);
     const id = opts.anilistId ?? opts.tmdbId;
-    return `${base}/embed/ani/${id}/${ep}/${opts.track || 'sub'}?autoSkip=${skip}&autoPlay=1&autoNext=${next}`;
+    return `${base}/embed/ani/${id}/${ep}?track=${opts.track || 'sub'}&autoSkip=${skip}&autoPlay=1&autoNext=${next}`;
   }
   if (opts.contentType === 'tv') {
     const s = Math.max(1, opts.season || 1);
