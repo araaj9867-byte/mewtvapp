@@ -1,0 +1,28 @@
+import { StyleSheet, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+
+const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(goembed\.site|anixo\.buzz|vidcloud\.sbs)(\/|$)/i;
+
+/**
+ * The website's embed player inside a WebView. Navigation away from the
+ * embed hosts (ad redirects / pop-unders) is blocked.
+ */
+export function Player({ uri }: { uri: string }) {
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <WebView
+        key={uri}
+        source={{ uri }}
+        style={{ flex: 1, backgroundColor: '#000' }}
+        allowsFullscreenVideo
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        javaScriptEnabled
+        domStorageEnabled
+        setSupportMultipleWindows={false}
+        onShouldStartLoadWithRequest={(req) => !req.isTopFrame || ALLOWED.test(req.url) || req.url === 'about:blank'}
+        originWhitelist={['https://*']}
+      />
+    </View>
+  );
+}
