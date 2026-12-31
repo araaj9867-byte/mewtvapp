@@ -1,4 +1,4 @@
-import { FlatList, View } from 'react-native';
+import { FlatList, Platform, View } from 'react-native';
 import type { MediaItem } from '@/lib/types';
 import { SectionHeading } from './bits';
 import { LandscapeCard, PosterCard, RankedCard } from './cards';
@@ -31,8 +31,10 @@ export function Rail({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={pad}
         ItemSeparatorComponent={Gap}
-        initialNumToRender={4}
-        windowSize={5}
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
+        windowSize={3}
+        removeClippedSubviews={Platform.OS === 'android'}
         renderItem={({ item, index }) =>
           layout === 'ranked' ? (
             <RankedCard item={item} rank={index + 1} />

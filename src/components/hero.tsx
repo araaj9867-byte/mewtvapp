@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { FlatList, Platform, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { colors, radius, type } from '@/theme';
 import type { HeroSlide } from '@/lib/types';
 import { PillButton } from './buttons';
@@ -50,6 +50,10 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
         showsHorizontalScrollIndicator={false}
         onScrollBeginDrag={() => (dragging.current = true)}
         onMomentumScrollEnd={onEnd}
+        initialNumToRender={1}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        removeClippedSubviews={Platform.OS === 'android'}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         renderItem={({ item }) => <Slide slide={item} width={width} height={h} />}
       />
@@ -68,7 +72,7 @@ function Slide({ slide, width, height }: { slide: HeroSlide; width: number; heig
   const meta = [slide.releaseYear, slide.contentType === 'movie' ? 'Movie' : 'TV Series', slide.duration, slide.ageRating].filter(Boolean);
   return (
     <View style={{ width, height }}>
-      <Image source={slide.backdropUrl ?? slide.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} priority="high" />
+      <Image source={slide.backdropUrl ?? slide.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" />
       <LinearGradient colors={['rgba(0,0,0,0.55)', 'transparent']} locations={[0, 0.3]} style={StyleSheet.absoluteFill} />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)', '#000']} locations={[0.35, 0.72, 1]} style={StyleSheet.absoluteFill} />
       <View style={s.content}>

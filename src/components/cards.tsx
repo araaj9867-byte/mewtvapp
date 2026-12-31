@@ -31,7 +31,7 @@ export function PosterCard({ item, width = 148 }: { item: MediaItem; width?: num
   return (
     <Pressable onPress={() => openDetail(item, { node: art.current, uri: item.posterUrl })} style={pressStyle} accessibilityRole="button" accessibilityLabel={item.title}>
       <View ref={art} style={[s.poster, { width, height: width * 1.5 }]}>
-        <Image source={item.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} recyclingKey={item.id} />
+        <Image source={item.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.75)', '#000']} locations={[0.4, 0.75, 1]} style={StyleSheet.absoluteFill} />
         <FormatChip item={item} style={s.chipTR} />
         <View style={s.posterText}>
@@ -54,7 +54,7 @@ export function LandscapeCard({ item, width = 300 }: { item: MediaItem; width?: 
   return (
     <Pressable onPress={() => openDetail(item, { node: box.current, uri: art, kind: 'banner' })} style={pressStyle} accessibilityRole="button" accessibilityLabel={item.title}>
       <View ref={box} style={[s.landscape, { width, height: (width * 9) / 16 }]}>
-        <Image source={art ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} recyclingKey={item.id} />
+        <Image source={art ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.45)', '#000']} locations={[0.25, 0.6, 1]} style={StyleSheet.absoluteFill} />
         <FormatChip item={item} style={s.chipTL} />
         <View style={s.landscapeText}>
@@ -81,7 +81,7 @@ export function RankedCard({ item, rank }: { item: MediaItem; rank: number }) {
       <View style={s.rankWrap}>
         <Text style={[s.rankNum, wide && s.rankNumWide]}>{rank}</Text>
         <View ref={art} style={s.rankPoster}>
-          <Image source={item.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} recyclingKey={item.id} />
+          <Image source={item.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
           <FormatChip item={item} style={s.chipTR} />
         </View>
       </View>
@@ -102,7 +102,7 @@ export function ContentCard({ item, width = 136 }: { item: MediaItem; width?: nu
   return (
     <Pressable onPress={() => openDetail(item, { node: art.current, uri: item.posterUrl })} style={pressStyle} accessibilityRole="button" accessibilityLabel={item.title}>
       <View ref={art} style={[s.contentPoster, { width, height: width * 1.5 }]}>
-        <Image source={item.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} recyclingKey={item.id} />
+        <Image source={item.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.id} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.5)']} locations={[0.7, 1]} style={StyleSheet.absoluteFill} />
         <View style={[s.miniChip, { top: 8, right: 8 }]}>
           <Text style={s.miniChipText}>{(item.format || (isMovie ? 'MOVIE' : 'TV')).replace('_', ' ')}</Text>

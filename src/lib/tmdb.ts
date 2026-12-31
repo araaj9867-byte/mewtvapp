@@ -14,9 +14,9 @@ import type {
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_KEY = process.env.EXPO_PUBLIC_TMDB_KEY || '4ef0d7355d9ffb5151e987764708ce96';
-const IMG_POSTER = 'https://image.tmdb.org/t/p/w500';
-const IMG_BACKDROP = 'https://image.tmdb.org/t/p/w1280';
-const IMG_STILL = 'https://image.tmdb.org/t/p/w500';
+const IMG_POSTER = 'https://image.tmdb.org/t/p/w342';
+const IMG_BACKDROP = 'https://image.tmdb.org/t/p/w780';
+const IMG_STILL = 'https://image.tmdb.org/t/p/w300';
 const IMG_PROFILE = 'https://image.tmdb.org/t/p/w185';
 const IMG_LOGO = 'https://image.tmdb.org/t/p/w500';
 

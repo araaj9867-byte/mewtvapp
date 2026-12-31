@@ -36,7 +36,7 @@ function renderTab(descriptor: TabsDescriptor, { isFocused, loaded, detachInacti
       key={descriptor.route.key}
       enabled={detachInactiveScreens}
       activityState={isFocused ? 2 : 0}
-      freezeOnBlur={false}
+      freezeOnBlur
       style={[s.screen, isFocused ? s.focused : s.unfocused]}>
       <TabFade focused={isFocused}>{descriptor.render()}</TabFade>
     </Screen>
@@ -48,10 +48,10 @@ function TabFade({ focused, children }: { focused: boolean; children: ReactNode 
   const p = useSharedValue(1);
   useEffect(() => {
     if (!focused || reduce) return;
-    p.value = 0;
-    p.value = withTiming(1, { duration: 280, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+    p.value = 0.6;
+    p.value = withTiming(1, { duration: 140, easing: Easing.out(Easing.quad) });
   }, [focused, reduce, p]);
-  const style = useAnimatedStyle(() => ({ opacity: 0.2 + 0.8 * p.value, transform: [{ translateY: (1 - p.value) * 10 }] }));
+  const style = useAnimatedStyle(() => ({ opacity: p.value }));
   return <Animated.View style={[s.fill, style]}>{children}</Animated.View>;
 }
 
