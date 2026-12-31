@@ -1,6 +1,8 @@
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Image } from 'expo-image';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { useNetworkState } from 'expo-network';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, Platform, StyleSheet, Text, View } from 'react-native';
@@ -9,7 +11,7 @@ import type { AppVersion } from '@/lib/types';
 import { colors, mono, radius, type } from '@/theme';
 import { PillButton } from './buttons';
 
-const currentVersion = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '1.0.0';
+const currentVersion = Application.nativeApplicationVersion || Constants.expoConfig?.version || '1.0.0';
 
 /** -1 / 0 / 1 like a sort comparator, for "1.2.10" style versions. */
 export function compareVersions(a: string, b: string) {
@@ -24,7 +26,7 @@ export function compareVersions(a: string, b: string) {
 
 /**
  * As soon as the phone is online, read /app/version.json from the server.
- * If a newer build exists, show "Update available" with a link to the APK.
+ * If a newer build exists, show "Update available" and download/install in-app on Android.
  * If the installed build is older than minRequired, the popup can't be closed.
  */
 export function UpdatePrompt() {
@@ -33,16 +35,19 @@ export function UpdatePrompt() {
   const checked = useRef(false);
   const [info, setInfo] = useState<AppVersion | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     // Allow previewing the modal in web via ?previewUpdate=1
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.location.search.includes('previewUpdate=1')) {
         setInfo({
-          latest: '1.1.0',
+          latest: '1.0.2',
           minRequired: '1.0.0',
-          message: 'Movies & Anime switch, faster 1080p GoEmbed streaming, and subtitle fixes.',
-          androidUrl: 'https://goembed.site/app/MewTV-latest.apk',
+          message: 'In-app APK updater, mobile header fix, and 1080p subtitle improvements.',
+          androidUrl: 'https://github.com/araaj9867-byte/mewtvapp/releases/latest/download/MewTV.apk',
         });
       }
       return;
@@ -65,6 +70,53 @@ export function UpdatePrompt() {
   const url = Platform.OS === 'ios' ? info.iosUrl : info.androidUrl;
   const visible = forced || !dismissed;
 
+  const handleUpdate = async () => {
+    if (!url || downloading) return;
+    const targetUrl = absolute(url);
+    if (Platform.OS !== 'android') {
+      Linking.openURL(targetUrl).catch(() => {});
+      return;
+    }
+
+    setDownloading(true);
+    setProgress(0);
+    setErr(null);
+    try {
+      const dest = `${FileSystem.cacheDirectory}MewTV-update.apk`;
+      // Remove any stale partial APK first
+      await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+
+      const dl = FileSystem.createDownloadResumable(targetUrl, dest, {}, (dp) => {
+        if (dp.totalBytesExpectedToWrite > 0) {
+          setProgress(Math.min(1, dp.totalBytesWritten / dp.totalBytesExpectedToWrite));
+        }
+      });
+      const res = await dl.downloadAsync();
+      if (!res?.uri) throw new Error('Download failed');
+
+      setProgress(1);
+      const contentUri = await FileSystem.getContentUriAsync(res.uri);
+      try {
+        await IntentLauncher.startActivityAsync('android.intent.action.INSTALL_PACKAGE', {
+          data: contentUri,
+          flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+        });
+      } catch {
+        await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+          data: contentUri,
+          type: 'application/vnd.android.package-archive',
+          flags: 1,
+        });
+      }
+    } catch {
+      setErr('In-app install failed. Try again or download manually.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const pct = Math.round(progress * 100);
+
   return (
     <Modal
       visible={visible}
@@ -72,7 +124,7 @@ export function UpdatePrompt() {
       animationType="fade"
       statusBarTranslucent
       onRequestClose={() => {
-        if (!forced) setDismissed(true);
+        if (!forced && !downloading) setDismissed(true);
       }}>
       <View style={s.scrim}>
         <View style={s.card}>
@@ -90,14 +142,25 @@ export function UpdatePrompt() {
 
           {!!info.message && <Text style={s.msg}>{info.message}</Text>}
 
-          {forced && (
+          {downloading && (
+            <View style={s.progWrap}>
+              <View style={s.progTrack}>
+                <View style={[s.progFill, { width: `${pct}%` }]} />
+              </View>
+              <Text style={s.progTxt}>Downloading update… {pct}%</Text>
+            </View>
+          )}
+
+          {!!err && <Text style={s.errTxt}>{err}</Text>}
+
+          {forced && !downloading && (
             <Text style={s.forced}>
               Update to v{info.latest} to continue using MewTV.
             </Text>
           )}
 
           <View style={s.actions}>
-            {!forced && (
+            {!forced && !downloading && (
               <PillButton
                 label="Later"
                 variant="glass"
@@ -106,8 +169,9 @@ export function UpdatePrompt() {
               />
             )}
             <PillButton
-              label="Update Now"
-              onPress={() => url && Linking.openURL(absolute(url))}
+              label={downloading ? `Downloading ${pct}%` : 'Update Now'}
+              disabled={downloading}
+              onPress={handleUpdate}
               style={{ flex: 1 }}
             />
           </View>
@@ -164,6 +228,28 @@ const s = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 20,
     color: colors.textDim,
+  },
+  progWrap: {
+    gap: 8,
+  },
+  progTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.cardHigh,
+    overflow: 'hidden',
+  },
+  progFill: {
+    height: '100%',
+    backgroundColor: colors.text,
+  },
+  progTxt: {
+    fontFamily: mono,
+    fontSize: 11.5,
+    color: colors.muted,
+  },
+  errTxt: {
+    fontSize: 12.5,
+    color: '#f87171',
   },
   forced: {
     fontSize: 12.5,
