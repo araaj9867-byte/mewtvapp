@@ -93,6 +93,7 @@ export default function WatchScreen() {
     contentType: isTv ? 'tv' : 'movie',
     tmdbId: media.id,
     anilistId: media.anilistId ?? media.id,
+    malId: media.malId,
     season: seasonNum,
     episode: isTv ? episodeNum : 1,
     server,
@@ -143,8 +144,8 @@ export default function WatchScreen() {
               onTrack={setTrack}
               server={server}
               servers={[
-                { key: 'anixo', label: 'SERVER 1' },
-                { key: 'vidcloud', label: 'SERVER 2' },
+                { key: 'vidcloud', label: 'SERVER 1' },
+                { key: 'anixo', label: 'SERVER 2' },
               ]}
               onServer={(k) => setServer(k as Server)}
             />

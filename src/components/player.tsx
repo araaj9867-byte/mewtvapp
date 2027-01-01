@@ -8,11 +8,12 @@ const ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(goembed\.site|anixo\.buzz|vidcloud\.
  * embed hosts (ad redirects / pop-unders) is blocked.
  */
 export function Player({ uri }: { uri: string }) {
+  const referer = /goembed\.site/i.test(uri) ? 'https://goembed.site/' : 'https://mewtv.cc/';
   return (
     <View style={StyleSheet.absoluteFill}>
       <WebView
         key={uri}
-        source={{ uri }}
+        source={{ uri, headers: { Referer: referer } }}
         style={{ flex: 1, backgroundColor: '#000' }}
         allowsFullscreenVideo
         allowsInlineMediaPlayback

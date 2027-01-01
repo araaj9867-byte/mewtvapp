@@ -82,6 +82,7 @@ export function embedUrl(opts: {
   season?: number;
   episode?: number;
   server?: 'anixo' | 'vidcloud';
+  malId?: string | number | null;
   track?: 'sub' | 'dub';
   autoSkip?: boolean;
   autoNext?: boolean;
@@ -89,11 +90,14 @@ export function embedUrl(opts: {
   const mode = opts.mode || getAppMode();
   const next = opts.autoNext === false ? 0 : 1;
   if (mode === 'anime') {
-    const base = opts.server === 'vidcloud' ? 'https://vidcloud.sbs' : 'https://anixo.buzz';
+    const host = opts.server === 'anixo' ? 'https://anixo.buzz' : 'https://vidcloud.sbs';
     const skip = opts.autoSkip === false ? 0 : 1;
     const ep = Math.max(1, opts.episode || 1);
     const id = opts.anilistId ?? opts.tmdbId;
-    return `${base}/embed/ani/${id}/${ep}?track=${opts.track || 'sub'}&autoSkip=${skip}&autoPlay=1&autoNext=${next}`;
+    if (!opts.anilistId && opts.malId) {
+      return `${host}/embed/mal/${opts.malId}/${ep}?track=${opts.track || 'sub'}&autoSkip=${skip}&autoPlay=1&autoNext=${next}`;
+    }
+    return `${host}/embed/ani/${id}/${ep}?track=${opts.track || 'sub'}&autoSkip=${skip}&autoPlay=1&autoNext=${next}`;
   }
   if (opts.contentType === 'tv') {
     const s = Math.max(1, opts.season || 1);

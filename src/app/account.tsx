@@ -143,7 +143,7 @@ export default function AccountScreen() {
         {/* Player defaults */}
         <Section title="Playback">
           <Row icon={['server.rack', 'dns']} label="Default server">
-            <Seg options={['anixo', 'vidcloud']} labels={['Anixo', 'VidCloud']} value={prefs.server === 'vidcloud' ? 'vidcloud' : 'anixo'} onChange={(v) => setPref('server', v as 'anixo' | 'vidcloud')} />
+            <Seg options={['vidcloud', 'anixo']} labels={['VidCloud', 'Anixo']} value={prefs.server === 'anixo' ? 'anixo' : 'vidcloud'} onChange={(v) => setPref('server', v as 'anixo' | 'vidcloud')} />
           </Row>
           <Row icon={['captions.bubble', 'subtitles']} label="Default audio">
             <Seg options={['sub', 'dub']} labels={['SUB', 'DUB']} value={prefs.track} onChange={(v) => setPref('track', v as 'sub' | 'dub')} />

@@ -9,7 +9,7 @@ export type Prefs = {
   name: string;
 };
 
-const store = createStore<Prefs>('mewtv.prefs.v1', { server: 'anixo', track: 'sub', autoSkip: true, autoNext: true, name: '' });
+const store = createStore<Prefs>('mewtv.prefs.v1', { server: 'vidcloud', track: 'sub', autoSkip: true, autoNext: true, name: '' });
 
 export const getPrefs = store.get;
 export const usePrefs = store.use;
