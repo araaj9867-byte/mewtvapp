@@ -187,7 +187,7 @@ export function EpisodesViewer({
         <View style={s.error}>
           <Text style={{ color: '#fca5a5', fontSize: 13 }}>Failed to load season.</Text>
           <Pressable onPress={() => refetch()} style={s.retry}>
-            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>Retry</Text>
+            <Text style={{ color: colors.text, fontWeight: '500', fontSize: 12 }}>Retry</Text>
           </Pressable>
         </View>
       ) : shown.length ? (
@@ -387,7 +387,7 @@ export function EpisodeRow({
 const hair = StyleSheet.hairlineWidth;
 const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  h2: { flex: 1, fontSize: 20, fontWeight: '700', letterSpacing: -0.3, color: colors.text },
+  h2: { flex: 1, fontSize: 20, fontWeight: '400', letterSpacing: -0.3, color: colors.text },
   count: { fontSize: 13, color: colors.muted },
   sortBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, height: 32, borderRadius: 9, borderWidth: hair, borderColor: 'rgba(255,255,255,0.25)', backgroundColor: 'rgba(255,255,255,0.04)' },
   sortText: { fontSize: 13, fontWeight: '600', color: colors.text },
@@ -406,7 +406,7 @@ const s = StyleSheet.create({
     borderColor: 'rgba(52,199,89,0.4)',
     backgroundColor: 'rgba(52,199,89,0.12)',
   },
-  batchTxt: { fontSize: 12, fontWeight: '700', color: colors.text },
+  batchTxt: { fontSize: 12, fontWeight: '500', color: colors.text },
   epDlBtn: { width: 42, alignItems: 'center', justifyContent: 'center', paddingRight: 4 },
   epDlPctBox: {
     paddingHorizontal: 5,
@@ -414,21 +414,21 @@ const s = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: 'rgba(10,132,255,0.18)',
   },
-  epDlPctTxt: { fontSize: 10, fontWeight: '800', color: '#0a84ff', fontVariant: ['tabular-nums'] },
+  epDlPctTxt: { fontSize: 10, fontWeight: '500', color: '#0a84ff', fontVariant: ['tabular-nums'] },
   tabs: { gap: 8, paddingHorizontal: 16 },
   tab: { height: 34, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.12)' },
   tabOn: { backgroundColor: colors.text, borderColor: colors.text },
   tabText: { fontSize: 13, fontWeight: '500', color: '#d4d4d8' },
-  tabTextOn: { color: '#000', fontWeight: '700' },
+  tabTextOn: { color: '#000', fontWeight: '500' },
   row: { height: ROW_H, flexDirection: 'row', borderRadius: 10, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.1)' },
   rowMain: { flex: 1, minWidth: 0, flexDirection: 'row' },
   rowOn: { backgroundColor: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.45)' },
   skeleton: { backgroundColor: 'rgba(255,255,255,0.05)' },
   thumb: { width: 120, height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
-  fallbackText: { fontSize: 26, fontWeight: '700', color: 'rgba(255,255,255,0.14)' },
+  fallbackText: { fontSize: 26, fontWeight: '500', color: 'rgba(255,255,255,0.14)' },
   play: { position: 'absolute', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.3)' },
   playingCover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
-  playingText: { fontFamily: mono, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.2, color: '#fff' },
+  playingText: { fontFamily: mono, fontSize: 10.5, fontWeight: '500', letterSpacing: 1.2, color: '#fff' },
   rowText: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 8, gap: 2, justifyContent: 'center' },
   epTitle: { fontSize: 14.5, lineHeight: 20, fontWeight: '600', color: colors.text },
   epMeta: { fontSize: 12, lineHeight: 16, color: colors.muted },

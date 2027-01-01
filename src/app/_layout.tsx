@@ -3,12 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import type { ReactNode } from 'react';
 import { View } from 'react-native';
-import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomBar } from '@/components/bottom-bar';
 import { Intro } from '@/components/intro';
 import { UpdatePrompt } from '@/components/update-prompt';
+import { PageInsets } from '@/lib/insets';
 import { useAutoSync } from '@/lib/sync';
 import { colors } from '@/theme';
 
@@ -37,7 +36,7 @@ export default function RootLayout() {
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
         <View style={{ flex: 1, backgroundColor: colors.bg }}>
-          <AboveBottomBar>
+          <PageInsets>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'ios_from_right', gestureEnabled: true }}>
               <Stack.Screen name="(tabs)" />
               {/* Fades in so the tapped card's artwork can fly into place. */}
@@ -46,26 +45,17 @@ export default function RootLayout() {
               <Stack.Screen name="episodes/[slug]" />
               <Stack.Screen name="manga/[id]" />
               <Stack.Screen name="browse/[kind]/[key]" />
+              <Stack.Screen name="search" options={{ animation: 'fade', animationDuration: 180 }} />
               <Stack.Screen name="history" />
               <Stack.Screen name="auth" options={{ animation: 'none' }} />
               <Stack.Screen name="account" options={{ animation: 'slide_from_bottom' }} />
             </Stack>
-          </AboveBottomBar>
+          </PageInsets>
           <BottomBar />
         </View>
         <UpdatePrompt />
         {(fontsLoaded || !!fontError) && <Intro />}
       </ThemeProvider>
     </QueryClientProvider>
-  );
-}
-
-/** Pages sit above the bottom bar, which already covers the home-indicator area. */
-function AboveBottomBar({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={{ flex: 1 }}>
-      <SafeAreaInsetsContext.Provider value={{ ...insets, bottom: 0 }}>{children}</SafeAreaInsetsContext.Provider>
-    </View>
   );
 }

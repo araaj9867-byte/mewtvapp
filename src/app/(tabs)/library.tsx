@@ -221,7 +221,7 @@ function Note({ title, body, lead, action, onPress }: { title: string; body?: st
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   note: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md, backgroundColor: colors.card },
-  noteTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  noteTitle: { fontSize: 14, fontWeight: '500', color: colors.text },
   noteBody: { fontSize: 12.5, color: colors.muted },
-  noteAction: { fontSize: 13, fontWeight: '700', color: colors.text },
+  noteAction: { fontSize: 13, fontWeight: '500', color: colors.text },
 });

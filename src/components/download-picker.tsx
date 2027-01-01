@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDeviceBottom } from '@/lib/insets';
 import { api } from '@/lib/api';
 import { Icon } from './icon';
 import type { DirectStreamSource } from './native-player';
@@ -46,7 +46,7 @@ export function DownloadPickerSheet({
   isBatch?: boolean;
   onPick: (choice: DownloadPickerChoice) => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const deviceBottom = useDeviceBottom();
   const [anim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export function DownloadPickerSheet({
         <Animated.View
           style={[
             s.sheet,
-            { paddingBottom: Math.max(18, insets.bottom + 12) },
+            { paddingBottom: Math.max(18, deviceBottom + 12) },
             {
               opacity: anim,
               transform: [
@@ -210,7 +210,7 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.1)',
   },
-  title: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  title: { fontSize: 16, fontWeight: '400', color: '#fff' },
   sub: { fontSize: 12.5, fontWeight: '500', color: 'rgba(255,255,255,0.55)' },
   closeBtn: { paddingHorizontal: 4, paddingVertical: 4 },
   closeTxt: { fontSize: 14.5, fontWeight: '600', color: BLUE },
@@ -222,11 +222,11 @@ const s = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  retryTxt: { fontSize: 12.5, fontWeight: '700', color: '#fff' },
+  retryTxt: { fontSize: 12.5, fontWeight: '500', color: '#fff' },
   scroll: { padding: 14, gap: 14 },
   groupHdr: {
     fontSize: 10.5,
-    fontWeight: '800',
+    fontWeight: '500',
     letterSpacing: 0.7,
     color: 'rgba(255,255,255,0.48)',
     paddingHorizontal: 4,
@@ -249,7 +249,7 @@ const s = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: 'rgba(16,185,129,0.2)',
   },
-  badgeTxt: { fontSize: 10.5, fontWeight: '700', color: '#6ee7b7' },
+  badgeTxt: { fontSize: 10.5, fontWeight: '500', color: '#6ee7b7' },
   badgeSlow: { backgroundColor: 'rgba(245,158,11,0.18)' },
   badgeSlowTxt: { color: '#fcd34d' },
 });

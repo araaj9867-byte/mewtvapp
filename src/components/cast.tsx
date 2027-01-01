@@ -14,6 +14,8 @@ const initials = (s: string) =>
     .slice(0, 2)
     .toUpperCase();
 
+const Gap = () => <View style={{ width: 12 }} />;
+
 /** Website CastList: big round portrait, voice-actor badge, character name, "CV" credit, MAIN tag. */
 export function CastRow({ cast, title = 'Cast & Characters' }: { cast: CastMember[]; title?: string }) {
   if (!cast.length) return null;
@@ -26,7 +28,10 @@ export function CastRow({ cast, title = 'Cast & Characters' }: { cast: CastMembe
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 16 }}
-        ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
+        ItemSeparatorComponent={Gap}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
         renderItem={({ item }) => <CastFigure actor={item} />}
       />
     </View>
@@ -88,14 +93,14 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initials: { fontFamily: mono, fontSize: 22, fontWeight: '700', color: 'rgba(255,255,255,0.25)' },
+  initials: { fontFamily: mono, fontSize: 22, fontWeight: '500', color: 'rgba(255,255,255,0.25)' },
   va: { position: 'absolute', right: -2, bottom: -2, width: 36, height: 36, borderRadius: 18, overflow: 'hidden', borderWidth: 2, borderColor: '#000', backgroundColor: '#18181b' },
   name: { marginTop: 12, fontSize: 13, fontWeight: '600', color: colors.text, maxWidth: 104 },
   cvRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: 104 },
   cv: {
     fontFamily: mono,
     fontSize: 9,
-    fontWeight: '700',
+    fontWeight: '500',
     color: 'rgba(255,255,255,0.55)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.25)',
@@ -104,5 +109,5 @@ const s = StyleSheet.create({
     lineHeight: 14,
   },
   vaName: { fontSize: 12, color: colors.muted, flexShrink: 1 },
-  main: { marginTop: 4, fontFamily: mono, fontSize: 9.5, fontWeight: '700', letterSpacing: 1, color: 'rgba(255,255,255,0.4)' },
+  main: { marginTop: 4, fontFamily: mono, fontSize: 9.5, fontWeight: '500', letterSpacing: 1, color: 'rgba(255,255,255,0.4)' },
 });

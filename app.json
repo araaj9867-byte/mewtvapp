@@ -2,7 +2,7 @@
   "expo": {
     "name": "MewTV",
     "slug": "mewtv",
-    "version": "1.0.13",
+    "version": "1.0.14",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "mewtv",
@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mewtv.app",
-      "versionCode": 13,
+      "versionCode": 14,
       "permissions": [
         "REQUEST_INSTALL_PACKAGES"
       ]

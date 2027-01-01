@@ -157,21 +157,6 @@ export async function mangaDetail(id: number) {
   return d.Media;
 }
 
-/** Anime lists for the Explore tab. */
-export async function exploreAnime() {
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const season = month <= 3 ? 'WINTER' : month <= 6 ? 'SPRING' : month <= 9 ? 'SUMMER' : 'FALL';
-  const q = `query ($season: MediaSeason, $year: Int) {
-    seasonal: Page(perPage: 20) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) { ${MEDIA} } }
-    upcoming: Page(perPage: 20) { media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) { ${MEDIA} } }
-    top: Page(perPage: 20) { media(type: ANIME, sort: SCORE_DESC, isAdult: false) { ${MEDIA} } }
-    movies: Page(perPage: 20) { media(type: ANIME, format: MOVIE, sort: POPULARITY_DESC, isAdult: false) { ${MEDIA} } }
-  }`;
-  const d = await gql<PageOf<'seasonal' | 'upcoming' | 'top' | 'movies'>>(q, { season, year: now.getFullYear() });
-  return { season: `${season[0]}${season.slice(1).toLowerCase()} ${now.getFullYear()}`, seasonal: d.seasonal.media, upcoming: d.upcoming.media, top: d.top.media, movies: d.movies.media };
-}
-
 /** Every episode airing between two unix times (seconds), oldest first. */
 export async function airing(from: number, to: number) {
   const q = `query ($from: Int, $to: Int, $page: Int) { Page(page: $page, perPage: 50) {

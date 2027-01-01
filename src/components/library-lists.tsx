@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePageBottom } from '@/lib/insets';
 import { confirmAction } from '@/lib/confirm';
 import { formatBytes, useDownloads, type DownloadItem } from '@/lib/downloads';
 import { clearHistory, useHistory, type HistoryEntry } from '@/lib/history';
@@ -13,14 +13,15 @@ import { DownloadCard } from './download-card';
 import { Icon } from './icon';
 import { ListBar, StatusChips, STATUS_LABEL } from './library-parts';
 import { EmptyState } from './states';
+import { Tap } from './tap';
 
 /** Space for the floating header, and its scroll handler. The plain pages (/history, /downloads) leave it out. */
 export type Frame = { top?: number; scrollProps?: object; lead?: ReactNode };
 
 function useFrame({ top = 2, scrollProps, lead }: Frame) {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   return {
-    props: { ...scrollProps, showsVerticalScrollIndicator: false, contentContainerStyle: { paddingHorizontal: layout.gutter, paddingTop: top + 14, paddingBottom: insets.bottom + 40, gap: 12 } },
+    props: { ...scrollProps, showsVerticalScrollIndicator: false, contentContainerStyle: { paddingHorizontal: layout.gutter, paddingTop: top + 14, paddingBottom: pageBottom + 24, gap: 12 } },
     lead,
   };
 }
@@ -88,7 +89,7 @@ const PosterTile = memo(function PosterTile({ tile, width, onEdit }: { tile: Til
   const label = STATUS_LABEL[tile.status];
   return (
     <View style={{ width }}>
-      <Pressable onPress={tile.open} onLongPress={() => onEdit(tile.key)} style={({ pressed }) => pressed && { opacity: 0.85 }} accessibilityRole="button" accessibilityLabel={`${tile.title}. ${tile.line}`}>
+      <Tap onPress={tile.open} onLongPress={() => onEdit(tile.key)} accessibilityRole="button" accessibilityLabel={`${tile.title}. ${tile.line}`}>
         <View style={[s.cover, { width, height: width * 1.5 }]}>
           {tile.cover ? (
             <Image source={tile.cover} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} recyclingKey={tile.key} />
@@ -109,7 +110,7 @@ const PosterTile = memo(function PosterTile({ tile, width, onEdit }: { tile: Til
         <Text style={s.line} numberOfLines={1}>
           {tile.line}
         </Text>
-      </Pressable>
+      </Tap>
       <Pressable onPress={() => onEdit(tile.key)} hitSlop={{ bottom: 6 }} style={({ pressed }) => [s.status, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${tile.title} is in ${label}. Change`}>
         <Text style={s.statusText} numberOfLines={1}>
           {label}
@@ -229,12 +230,12 @@ const hair = StyleSheet.hairlineWidth;
 const s = StyleSheet.create({
   head: { gap: 12 },
   cover: { borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.card, borderWidth: hair, borderColor: colors.border, justifyContent: 'center' },
-  noCover: { padding: 10, textAlign: 'center', fontSize: 12.5, fontWeight: '700', color: colors.muted },
+  noCover: { padding: 10, textAlign: 'center', fontSize: 12.5, fontWeight: '500', color: colors.muted },
   track: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,0.6)' },
   fill: { height: 4, backgroundColor: colors.text },
   title: { marginTop: 8, fontSize: 13, lineHeight: 17, fontWeight: '600', color: colors.text },
   line: { marginTop: 2, fontSize: 11.5, color: colors.muted, fontVariant: ['tabular-nums'] },
   status: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2, minHeight: 32, paddingRight: 8 },
-  statusText: { fontSize: 12.5, fontWeight: '700', color: colors.textDim },
-  day: { marginTop: 8, fontSize: 15, fontWeight: '800', letterSpacing: -0.2, color: colors.text },
+  statusText: { fontSize: 12.5, fontWeight: '500', color: colors.textDim },
+  day: { marginTop: 8, fontSize: 15, fontWeight: '400', letterSpacing: -0.2, color: colors.text },
 });

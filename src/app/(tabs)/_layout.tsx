@@ -6,7 +6,7 @@ import { Screen } from 'react-native-screens';
 import { colors } from '@/theme';
 
 /**
- * Anime · Manga · Explore · Schedule · Library. The visible bar is
+ * Anime · Manga · Browse (/explore) · Schedule · Library. The visible bar is
  * <BottomBar /> in the root layout so it also shows on detail, watch and the
  * other pushed pages; this navigator only keeps each tab's screen alive.
  * Switching tabs fades the new screen in with a small rise instead of a cut.

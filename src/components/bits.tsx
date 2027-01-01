@@ -76,7 +76,7 @@ const s = StyleSheet.create({
   metaMono: { fontSize: 11, fontWeight: '600', color: colors.textDim, fontVariant: ['tabular-nums'] },
   heading: { paddingHorizontal: layout.gutter, marginBottom: 14, gap: 4 },
   headingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  bar: { width: 4, height: 18, borderRadius: 4, backgroundColor: colors.text },
+  bar: { width: 3, height: 16, borderRadius: 2, backgroundColor: colors.text },
   badge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
@@ -85,8 +85,8 @@ const s = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  badgeText: { fontSize: 10, fontWeight: '700', color: colors.textDim },
+  badgeText: { fontSize: 10, fontWeight: '500', color: colors.textDim },
   more: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2 },
-  moreText: { fontSize: 13, fontWeight: '700', color: colors.textDim },
-  subtitle: { paddingLeft: 12, fontSize: 12.5, color: colors.muted },
+  moreText: { fontSize: 13, fontWeight: '500', color: colors.textDim },
+  subtitle: { paddingLeft: 11, fontSize: 12.5, color: colors.muted },
 });

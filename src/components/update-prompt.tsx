@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { absolute, api } from '@/lib/api';
 import type { AppVersion } from '@/lib/types';
 import { colors, mono, radius, type } from '@/theme';
-import { BOTTOM_BAR_HEIGHT } from './bottom-bar';
+import { DOCK_HEIGHT, dockBottom } from '@/lib/insets';
 import { PillButton } from './buttons';
 import { Icon } from './icon';
 
@@ -219,7 +219,7 @@ function FloatingUpdatePill({ version, onPress }: { version: string; onPress: ()
   }));
 
   return (
-    <Animated.View style={[s.floatWrap, { bottom: BOTTOM_BAR_HEIGHT + Math.max(insets.bottom, 6) + 12 }, anim]}>
+    <Animated.View style={[s.floatWrap, { bottom: dockBottom(insets.bottom) + DOCK_HEIGHT + 12 }, anim]}>
       <Pressable
         onPress={onPress}
         style={({ pressed }) => [s.floatPill, pressed && { opacity: 0.85, transform: [{ scale: 0.96 }] }]}
@@ -272,7 +272,7 @@ const s = StyleSheet.create({
   ver: {
     fontFamily: mono,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '500',
     color: colors.muted,
   },
   msg: {
@@ -335,7 +335,7 @@ const s = StyleSheet.create({
   },
   floatTxt: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '500',
     color: '#000000',
   },
 });

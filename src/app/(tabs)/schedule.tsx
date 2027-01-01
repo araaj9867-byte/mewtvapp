@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatName, openAl } from '@/components/al-cards';
 import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
 import { SectionHeading } from '@/components/bits';
 import { ToggleChip } from '@/components/buttons';
 import { PosterCard } from '@/components/cards';
 import { EmptyState, ErrorState, Skeleton } from '@/components/states';
+import { usePageBottom } from '@/lib/insets';
 import { airing, coverOf, titleOf, type AlAiring } from '@/lib/anilist';
 import { useAppMode } from '@/lib/mode';
 import { fetchReleases } from '@/lib/tmdb';
@@ -48,7 +48,7 @@ export default function ScheduleOrReleasesScreen() {
 }
 
 function ReleasesView() {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const { width } = useWindowDimensions();
   const [kind, setKind] = useState<ReleaseKind>('upcoming');
   const hdr = useCollapsibleHeader(CHIPS_H);
@@ -83,7 +83,7 @@ function ReleasesView() {
           numColumns={cols}
           keyExtractor={(item) => `${item.contentType}-${item.id}`}
           columnWrapperStyle={q.data?.length ? { gap: 10 } : undefined}
-          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 16 }}
+          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: pageBottom + 24, gap: 16 }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.text} />}
           ListHeaderComponent={<SectionHeading flush title={meta.title} subtitle={meta.sub} />}
           ListEmptyComponent={<EmptyState icon={['calendar', 'event_busy']} title="No releases listed" body="Pull down to refresh, or try another tab." />}
@@ -103,7 +103,7 @@ function ReleasesView() {
 }
 
 function AnimeScheduleView() {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const [today] = useState(() => startOfDay(new Date()));
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => new Date(today.getTime() + i * DAY)), [today]);
   const [selected, setSelected] = useState(0);
@@ -139,7 +139,7 @@ function AnimeScheduleView() {
           {...hdr.scrollProps}
           data={q.data ?? []}
           keyExtractor={(item: AlAiring) => String(item.id)}
-          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 10 }}
+          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: pageBottom + 24, gap: 10 }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.text} />}
           ListHeaderComponent={<SectionHeading flush title="Airing Schedule" subtitle="Episode release times in your timezone" />}
           ListEmptyComponent={<EmptyState icon={['calendar', 'event_busy']} title="Nothing airs on this day" body="Pick another day above to see what’s coming." />}
@@ -196,6 +196,6 @@ const s = StyleSheet.create({
     borderColor: colors.border,
   },
   thumb: { width: 52, height: 74, borderRadius: radius.sm, backgroundColor: colors.surface },
-  time: { fontVariant: ['tabular-nums'], fontSize: 14, fontWeight: '700', color: colors.text },
+  time: { fontVariant: ['tabular-nums'], fontSize: 14, fontWeight: '500', color: colors.text },
   cd: { fontVariant: ['tabular-nums'], fontSize: 12, color: colors.muted },
 });

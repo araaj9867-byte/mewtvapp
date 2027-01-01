@@ -10,7 +10,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   coverOf,
   mangaDetail,
@@ -30,6 +29,7 @@ import {
   Pill,
 } from "@/components/site";
 import { ErrorState, Skeleton } from "@/components/states";
+import { usePageBottom } from '@/lib/insets';
 import { toggleMangaLibrary, useInMangaLibrary } from "@/lib/manga-library";
 
 const STATUS: Record<string, string> = {
@@ -43,7 +43,7 @@ const STATUS: Record<string, string> = {
 /** Manga page in the same style as the anime detail page (data from AniList). */
 export default function MangaDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const hdr = useCollapsibleHeader();
   const { width } = useWindowDimensions();
   const {
@@ -101,7 +101,7 @@ export default function MangaDetailScreen() {
         {...hdr.scrollProps}
         contentContainerStyle={{
           paddingTop: hdr.height + 20,
-          paddingBottom: insets.bottom + 48,
+          paddingBottom: pageBottom + 28,
         }}
         showsVerticalScrollIndicator={false}
       >
@@ -268,7 +268,7 @@ const s = StyleSheet.create({
   },
   title: {
     fontSize: 26,
-    fontWeight: "800",
+    fontWeight: "400",
     letterSpacing: -0.5,
     color: colors.text,
     textAlign: "center",
@@ -314,7 +314,7 @@ const s = StyleSheet.create({
   },
   statValue: {
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "500",
     color: colors.text,
     fontVariant: ["tabular-nums"],
     textTransform: "capitalize",
@@ -337,7 +337,7 @@ const s = StyleSheet.create({
   },
   charRole: {
     fontSize: 9.5,
-    fontWeight: "700",
+    fontWeight: "500",
     letterSpacing: 0.8,
     fontVariant: ["tabular-nums"],
     color: colors.muted,

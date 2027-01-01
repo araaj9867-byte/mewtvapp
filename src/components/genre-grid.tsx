@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { colors, layout, radius } from '@/theme';
+import { Tap } from './tap';
 
 export type GenreArt = { genres?: string[]; art?: string | null };
 
@@ -26,10 +27,10 @@ export function GenreGrid({ genres, pool, onPick }: { genres: readonly string[];
   return (
     <View style={s.grid}>
       {genres.map((g, i) => (
-        <Pressable
+        <Tap
           key={g}
           onPress={() => onPick(g)}
-          style={({ pressed }) => [s.tile, pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] }]}
+          style={s.tile}
           accessibilityRole="button"
           accessibilityLabel={`Browse ${g}`}>
           {!!art[i] && <Image source={art[i]} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />}
@@ -37,7 +38,7 @@ export function GenreGrid({ genres, pool, onPick }: { genres: readonly string[];
           <Text style={s.label} numberOfLines={1}>
             {g}
           </Text>
-        </Pressable>
+        </Tap>
       ))}
     </View>
   );
@@ -57,5 +58,5 @@ const s = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
-  label: { fontSize: 15, fontWeight: '800', letterSpacing: -0.2, color: colors.text },
+  label: { fontSize: 15, fontWeight: '600', letterSpacing: -0.2, color: colors.text },
 });

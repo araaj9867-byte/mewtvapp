@@ -14,6 +14,7 @@ import { PanelEpisodes, PanelGroup, PanelSegment, PanelSwitch, PlayerPanel } fro
 import { Player } from '@/components/player';
 import { ErrorState, Loading } from '@/components/states';
 import { AboutSection, AiringLine, EpisodesPanel, PlayerToolbar, Section, SourcePicker, ToolbarButton, ToolbarDivider } from '@/components/watch-parts';
+import { usePageBottom } from '@/lib/insets';
 import { api, embedUrl } from '@/lib/api';
 import { downloadIdFor, enqueueDownload, getCompletedDownload, useDownloadItem } from '@/lib/downloads';
 import { isGenericName } from '@/lib/episode-meta';
@@ -33,6 +34,7 @@ type Panel = (close: () => void) => ReactNode;
  * Turning the phone sideways shows just the player.
  */
 export default function WatchScreen() {
+  const pageBottom = usePageBottom();
   const mode = useAppMode();
   const params = useLocalSearchParams<{ id: string; ep?: string; season?: string; fid?: string; native?: string }>();
   const { width, height } = useWindowDimensions();
@@ -311,7 +313,7 @@ export default function WatchScreen() {
         </PlayerToolbar>
       )}
 
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[s.content, { paddingBottom: pageBottom + 24 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {mode === 'anime' && (
           <>
             <SourcePicker
@@ -437,10 +439,10 @@ const s = StyleSheet.create({
   embedBar: { position: 'absolute', flexDirection: 'row', gap: 8 },
   embedBtn: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.65)' },
   embedNote: { fontSize: 12.5, color: colors.muted, paddingHorizontal: 4 },
-  embedText: { fontSize: 13.5, fontWeight: '700', color: '#fff' },
+  embedText: { fontSize: 13.5, fontWeight: '500', color: '#fff' },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40, gap: 22 },
   divider: { height: hair, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: -6 },
-  title: { fontSize: 18, lineHeight: 23, fontWeight: '700', letterSpacing: -0.3, color: colors.text },
+  title: { fontSize: 18, lineHeight: 23, fontWeight: '400', letterSpacing: -0.3, color: colors.text },
   epName: { fontSize: 14, lineHeight: 19, fontWeight: '500', color: '#d4d4d8' },
   meta: { fontSize: 13, color: colors.muted },
   bleed: { marginHorizontal: -16 },

@@ -42,7 +42,7 @@ export function FloatingNav({ top }: { top: number }) {
           <Image source={require('@/assets/images/splash-icon.png')} style={{ width: 26, height: 26 }} contentFit="contain" />
           <Wordmark size={15} />
         </Pressable>
-        <Pressable onPress={() => router.navigate('/explore')} hitSlop={8} style={s.navBtn} accessibilityRole="button" accessibilityLabel="Search">
+        <Pressable onPress={() => router.navigate('/search')} hitSlop={8} style={s.navBtn} accessibilityRole="button" accessibilityLabel="Search">
           <Icon ios="magnifyingglass" md="search" size={18} />
         </Pressable>
       </View>
@@ -152,7 +152,7 @@ const s = StyleSheet.create({
   glassText: { color: colors.text, fontSize: 14.5, fontWeight: '600', flexShrink: 1 },
   body: { fontSize: 14.5, lineHeight: 23, color: 'rgba(229,231,235,0.92)' },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  moreText: { fontSize: 12.5, fontWeight: '700', color: colors.text },
+  moreText: { fontSize: 12.5, fontWeight: '500', color: colors.text },
   panel: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)', backgroundColor: PANEL, padding: 12, overflow: 'hidden' },
   rim: { position: 'absolute', top: 0, left: 24, right: 24, height: 1 },
 });

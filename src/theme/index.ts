@@ -29,12 +29,12 @@ export const mono = Platform.select({
 });
 
 export const type = {
-  hero: { fontSize: 30, fontWeight: '900' as const, letterSpacing: -0.6, color: colors.text },
-  h1: { fontSize: 26, fontWeight: '900' as const, letterSpacing: -0.5, color: colors.text },
-  h2: { fontSize: 18, fontWeight: '800' as const, letterSpacing: -0.3, color: colors.text },
-  title: { fontSize: 14, fontWeight: '700' as const, color: colors.text },
+  hero: { fontSize: 30, fontWeight: '600' as const, letterSpacing: -0.6, color: colors.text },
+  h1: { fontSize: 26, fontWeight: '400' as const, letterSpacing: -0.5, color: colors.text },
+  h2: { fontSize: 19, fontWeight: '400' as const, letterSpacing: -0.2, color: colors.text },
+  title: { fontSize: 14, fontWeight: '500' as const, color: colors.text },
   body: { fontSize: 14, lineHeight: 21, color: colors.textDim },
   small: { fontSize: 12, color: colors.muted },
   tiny: { fontSize: 10.5, color: colors.muted },
-  chip: { fontSize: 9.5, fontWeight: '700' as const, letterSpacing: 0.6, fontFamily: mono, color: '#e5e5e5' },
+  chip: { fontSize: 9.5, fontWeight: '500' as const, letterSpacing: 0.6, fontFamily: mono, color: '#e5e5e5' },
 };

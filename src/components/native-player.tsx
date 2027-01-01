@@ -1,13 +1,15 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, Animated, BackHandler, Easing, Linking, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PillButton } from '@/components/buttons';
+import { Fade, NATIVE } from '@/components/fade';
 import { Icon } from '@/components/icon';
 import { PanelEpisodes, PanelGroup, PanelRow, PanelSegment, PanelSwitch, PlayerPanel, type IconPair } from '@/components/player-panel';
-import { NO_BROWSER_PAN, Scrubber } from '@/components/player-scrubber';
+import { NO_BROWSER_PAN, Timeline, type Playhead } from '@/components/player-scrubber';
 import { setPlayerPrefs, SUB_STYLE_DEFAULT, usePlayerPrefs, type PlayerPrefs } from '@/lib/player-prefs';
+import { createSignal, useSignal, type Signal } from '@/lib/signal';
 import type { EpisodeItem, SeasonItem } from '@/lib/types';
 import { formatClock, parseVtt, type VttCue } from '@/lib/vtt';
 import { colors, radius } from '@/theme';
@@ -44,6 +46,9 @@ const TITLES: Record<MenuPage, string> = {
 const WEB = Platform.OS === 'web';
 const HUD_MS = 3500;
 const DOUBLE_TAP_MS = 270;
+/** A wait shorter than this shows no spinner; it would only flash. */
+const SPINNER_MS = 350;
+const NO_CUES: VttCue[] = [];
 /** A swipe across the whole screen moves this many seconds. */
 const SWIPE_SECONDS = 120;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -196,6 +201,8 @@ export function NativePlayer({
   const [first] = useState(activeSource);
   const player = useVideoPlayer({ uri: first.url, headers: first.headers }, (p) => {
     p.timeUpdateEventInterval = 0.25;
+    // Land on a picture that is ready to show when one is this close: skipping is much quicker.
+    p.seekTolerance = { toleranceBefore: 2, toleranceAfter: 1 };
     p.playbackRate = rate;
     p.muted = muted;
     p.play();
@@ -205,14 +212,14 @@ export function NativePlayer({
     playerRef.current = player;
   }, [player]);
 
+  const [locked, setLocked] = useState(false);
   const [playing, setPlaying] = useState(true);
   const [buffering, setBuffering] = useState(true);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [buffered, setBuffered] = useState(0);
   const [duration, setDuration] = useState(0);
-  const posRef = useRef(0);
+  const [head] = useState(() => createSignal<Playhead>({ time: 0, buffered: 0, swipe: 0 }));
+  const jump = useRef({ to: 0, until: 0 });
   const swapping = useRef(false);
   const [showHud, setShowHud] = useState(true);
 
@@ -222,7 +229,7 @@ export function NativePlayer({
     if (loadedKey.current === key) return;
     loadedKey.current = key;
     const p = playerRef.current;
-    const at = posRef.current;
+    const at = head.get().time;
     swapping.current = true;
     p.replaceAsync({ uri: activeSource.url, headers: activeSource.headers })
       .then(() => {
@@ -235,7 +242,7 @@ export function NativePlayer({
       .finally(() => {
         if (loadedKey.current === key) swapping.current = false;
       });
-  }, [activeSource, reload, rate]);
+  }, [activeSource, reload, rate, head]);
 
   useEffect(() => {
     const subs = [
@@ -243,14 +250,14 @@ export function NativePlayer({
       player.addListener('statusChange', (ev) => {
         setBuffering(ev.status === 'loading');
         setFailed(ev.status === 'error');
+        if (ev.status === 'error') setLocked(false); // the buttons on the error page must work
         if (ev.status === 'readyToPlay' && player.duration > 0) setDuration(player.duration);
       }),
       player.addListener('timeUpdate', (ev) => {
         if (swapping.current) return; // a new file reports 0 until it has jumped
-        posRef.current = ev.currentTime;
-        setCurrentTime(ev.currentTime);
-        setBuffered(ev.bufferedPosition);
-        if (player.duration > 0) setDuration(player.duration);
+        // Just after a skip the player can still report the old place; the bar would jump back.
+        if (Date.now() < jump.current.until && Math.abs(ev.currentTime - jump.current.to) > 4) return;
+        head.set({ ...head.get(), time: ev.currentTime, buffered: ev.bufferedPosition });
       }),
       player.addListener('playToEnd', () => {
         setShowHud(true);
@@ -258,22 +265,37 @@ export function NativePlayer({
       }),
     ];
     return () => subs.forEach((x) => x.remove());
-  }, [player, onEnded, autoNext]);
+  }, [player, onEnded, autoNext, head]);
 
   /* ───────────── Controls: shown, hidden, locked ───────────── */
 
   const [hudTick, setHudTick] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
-  const [locked, setLocked] = useState(false);
+  const [swiping, setSwiping] = useState(false);
   const [showUnlock, setShowUnlock] = useState(false);
   const [menu, setMenu] = useState<MenuPage | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const hudOn = showHud && !locked && !menu && !failed;
+  const [menuOpen, setMenuOpen] = useState(false); // false while the panel slides out
+  const closeMenu = () => setMenuOpen(false);
+  const [toast, setToast] = useState({ text: '', on: false });
+  const say = (text: string) => setToast({ text, on: true });
+  const [holding, setHolding] = useState(false);
+  const hudOn = showHud && !locked && !menu && !failed && !swiping;
 
-  const [hudOpacity] = useState(() => new Animated.Value(1));
+  const [hud] = useState(() => new Animated.Value(1));
   useEffect(() => {
-    Animated.timing(hudOpacity, { toValue: hudOn ? 1 : 0, duration: 160, useNativeDriver: true }).start();
-  }, [hudOn, hudOpacity]);
+    Animated.timing(hud, { toValue: hudOn ? 1 : 0, duration: hudOn ? 180 : 240, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+  }, [hudOn, hud]);
+
+  const [slow, setSlow] = useState(true);
+  const waiting = buffering && slow;
+  useEffect(() => {
+    if (!buffering) return;
+    const t = setTimeout(() => setSlow(true), SPINNER_MS);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [buffering]);
 
   /** Show the controls and start the countdown again. */
   const poke = () => {
@@ -294,17 +316,17 @@ export function NativePlayer({
   }, [showUnlock]);
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
+    if (!toast.on || holding) return;
+    const t = setTimeout(() => setToast((x) => ({ ...x, on: false })), 2600);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast, holding]);
 
   // Android back: close the panel first; do nothing while locked.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (locked) setShowUnlock(true);
-      else if (menu) setMenu(null);
+      else if (menu) setMenuOpen(false);
       else return false;
       return true;
     });
@@ -318,7 +340,7 @@ export function NativePlayer({
     if (idx < 0 || idx >= qualities.length - 1) return;
     const t = setTimeout(() => {
       setSelectedQuality(qualities[idx + 1]);
-      setToast(`Slow network. Switched to ${qualities[idx + 1]}`);
+      setToast({ text: `Slow network. Switched to ${qualities[idx + 1]}`, on: true });
     }, 8000);
     return () => clearTimeout(t);
   }, [buffering, playing, failed, qualities, activeSource.quality]);
@@ -328,13 +350,11 @@ export function NativePlayer({
   const seekTo = (t: number) => {
     const next = Math.max(0, duration > 0 ? Math.min(duration - 0.5, t) : t);
     playerRef.current.currentTime = next;
-    posRef.current = next;
-    setCurrentTime(next);
+    jump.current = { to: next, until: Date.now() + 1000 };
+    head.set({ ...head.get(), time: next });
   };
 
-  const [skip, setSkip] = useState<{ dir: 1 | -1; total: number } | null>(null);
-  const [swipeTo, setSwipeTo] = useState<number | null>(null);
-  const [holding, setHolding] = useState(false);
+  const [skip, setSkip] = useState<{ dir: 1 | -1; total: number; on: boolean }>({ dir: 1, total: 10, on: false });
   const touch = useRef<Touch | null>(null);
   const lastTap = useRef<{ time: number; zone: number }>({ time: 0, zone: 0 });
   const lastSkip = useRef<{ time: number; dir: number }>({ time: 0, dir: 0 });
@@ -350,15 +370,15 @@ export function NativePlayer({
   );
 
   const skipBy = (dir: 1 | -1) => {
-    seekTo(posRef.current + dir * 10);
-    setSkip((prev) => ({ dir, total: prev?.dir === dir ? prev.total + 10 : 10 }));
+    seekTo(head.get().time + dir * 10);
+    setSkip((prev) => ({ dir, total: prev.on && prev.dir === dir ? prev.total + 10 : 10, on: true }));
     lastSkip.current = { time: Date.now(), dir };
     if (skipTimer.current) clearTimeout(skipTimer.current);
-    skipTimer.current = setTimeout(() => setSkip(null), 700);
+    skipTimer.current = setTimeout(() => setSkip((prev) => ({ ...prev, on: false })), 700);
   };
 
   const onTap = (x: number) => {
-    if (locked) return setShowUnlock(true);
+    if (locked) return setShowUnlock((on) => !on);
     const zone = x < size.w * 0.36 ? -1 : x > size.w * 0.64 ? 1 : 0;
     const now = Date.now();
     // Keep tapping after a double tap: +10 s each time.
@@ -382,13 +402,14 @@ export function NativePlayer({
 
   const onGrant = (e: GestureResponderEvent) => {
     const { pageX, pageY, locationX } = e.nativeEvent;
-    touch.current = { x: pageX, y: pageY, startX: locationX, from: posRef.current, target: posRef.current, spread: 0, mode: 'tap' };
+    touch.current = { x: pageX, y: pageY, startX: locationX, from: head.get().time, target: head.get().time, spread: 0, mode: 'tap' };
     if (locked || !playing) return;
     holdTimer.current = setTimeout(() => {
       if (touch.current?.mode !== 'tap') return;
       touch.current.mode = 'hold';
       playerRef.current.playbackRate = 2;
       setHolding(true);
+      say('2x speed');
     }, 450);
   };
 
@@ -398,7 +419,7 @@ export function NativePlayer({
     const spread = spreadOf(e);
     if (spread && g.mode !== 'hold') {
       if (holdTimer.current) clearTimeout(holdTimer.current);
-      setSwipeTo(null);
+      if (g.mode === 'seek') setSwiping(false);
       if (g.mode !== 'pinch') {
         g.mode = 'pinch';
         g.spread = spread;
@@ -413,10 +434,11 @@ export function NativePlayer({
       // Swipes that start at the very edge belong to the phone's back gesture.
       const edge = g.startX < 24 || g.startX > size.w - 24;
       g.mode = Math.abs(dx) > Math.abs(dy) * 1.4 && !edge && duration > 0 ? 'seek' : 'none';
+      if (g.mode === 'seek') setSwiping(true);
     }
     if (g.mode === 'seek') {
       g.target = Math.min(duration, Math.max(0, g.from + (dx / Math.max(1, size.w)) * SWIPE_SECONDS));
-      setSwipeTo(g.target);
+      head.set({ ...head.get(), swipe: g.target });
     }
   };
 
@@ -428,9 +450,10 @@ export function NativePlayer({
     if (g.mode === 'hold') {
       playerRef.current.playbackRate = rate;
       setHolding(false);
+      setToast({ text: '2x speed', on: false });
     } else if (g.mode === 'seek') {
       if (!cancelled) seekTo(g.target);
-      setSwipeTo(null);
+      setSwiping(false);
     } else if (g.mode === 'tap' && !cancelled) onTap(g.startX);
   };
 
@@ -439,20 +462,20 @@ export function NativePlayer({
   const togglePlay = () => {
     const p = playerRef.current;
     if (playing) p.pause();
-    else if (duration > 0 && posRef.current >= duration - 1) p.replay();
+    else if (duration > 0 && head.get().time >= duration - 1) p.replay();
     else p.play();
     poke();
   };
 
   const setFill = (fill: boolean) => {
     setPlayerPrefs({ fill });
-    setToast(fill ? 'Fill screen' : 'Full picture');
+    say(fill ? 'Fill screen' : 'Full picture');
   };
 
   const pickQuality = (q: string) => {
     setPlayerPrefs({ dataSaver: false, quality: q });
     setSelectedQuality(q);
-    setMenu(null);
+    closeMenu();
   };
 
   const setSaver = (on: boolean) => {
@@ -469,13 +492,13 @@ export function NativePlayer({
 
   const pip = () => {
     const p = videoRef.current?.startPictureInPicture();
-    p?.catch(() => setToast('Picture in picture isn’t available here'));
+    p?.catch(() => say('Picture in picture isn’t available here'));
   };
 
   const download = (st: DirectStreamSource) => {
-    setMenu(null);
-    if (onDownload && st.type === 'mp4') setToast(onDownload(st));
-    else Linking.openURL(st.downloadUrl || st.url).catch(() => setToast('Couldn’t open the download'));
+    closeMenu();
+    if (onDownload && st.type === 'mp4') say(onDownload(st));
+    else Linking.openURL(st.downloadUrl || st.url).catch(() => say('Couldn’t open the download'));
   };
 
   /* ───────────── Subtitles ───────────── */
@@ -499,7 +522,7 @@ export function NativePlayer({
     };
   }, [subUrl]);
 
-  const cue = subUrl && loadedCues?.url === subUrl ? loadedCues.cues.find((c) => currentTime >= c.start && currentTime <= c.end)?.text : undefined;
+  const cues = subUrl && loadedCues?.url === subUrl ? loadedCues.cues : NO_CUES;
   const edge = SUB_EDGES[prefs.subEdge];
   const subStyle = {
     fontSize: SUB_SIZES[prefs.subSize].size,
@@ -518,22 +541,31 @@ export function NativePlayer({
   const pad = { paddingLeft: insets.left + 12, paddingRight: insets.right + 12 };
   const hasEpisodes = episodes.length > 0 || seasons.length > 0;
   const hit = hudOn ? 'box-none' : 'none'; // on every layer: in a browser, hidden buttons would still take touches
-  const openMenu = (page: MenuPage) => () => setMenu(page);
+  const openMenu = (page: MenuPage) => () => {
+    setMenu(page);
+    setMenuOpen(true);
+  };
+  const barTop = insets.top + (narrow ? 4 : 10);
+  /** The bars slide a little while they fade. */
+  const slide = (from: number) => ({ transform: [{ translateY: hud.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] });
+  const subLow = narrow ? 12 : 24;
 
   return (
     <View style={s.root} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <VideoView ref={videoRef} player={player} style={StyleSheet.absoluteFill} nativeControls={false} allowsPictureInPicture contentFit={prefs.fill ? 'cover' : 'contain'} />
+      <VideoView ref={videoRef} player={player} style={s.video} nativeControls={false} allowsPictureInPicture contentFit={prefs.fill ? 'cover' : 'contain'} />
 
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: hudOpacity }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: hud }]}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.3)' }]} />
         <LinearGradient colors={['rgba(0,0,0,0.7)', 'transparent']} style={s.topShade} />
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} style={s.bottomShade} />
       </Animated.View>
 
-      {!!cue && !failed && !scrubbing && !(hudOn && size.h < 300) && (
-        <View pointerEvents="none" style={[s.subWrap, { bottom: insets.bottom + (hudOn ? 92 : narrow ? 12 : 24), left: insets.left + 24, right: insets.right + 24 }]}>
-          <Text style={[s.subText, subStyle]}>{cue}</Text>
-        </View>
+      {cues.length > 0 && !failed && !scrubbing && !(hudOn && size.h < 300) && (
+        <Animated.View
+          pointerEvents="none"
+          style={[s.subWrap, { bottom: insets.bottom + subLow, left: insets.left + 24, right: insets.right + 24, transform: [{ translateY: hud.interpolate({ inputRange: [0, 1], outputRange: [0, subLow - 92] }) }] }]}>
+          <SubtitleLine head={head} cues={cues} style={subStyle} />
+        </Animated.View>
       )}
 
       {/* Touch surface under the buttons */}
@@ -546,40 +578,34 @@ export function NativePlayer({
         onResponderTerminate={() => onRelease(true)}
       />
 
-      {buffering && !hudOn && !failed && (
+      {waiting && !hudOn && !failed && !swiping && (
         <View pointerEvents="none" style={s.center}>
           <ActivityIndicator size="large" color="#fff" />
         </View>
       )}
 
-      {!!skip && (
-        <View pointerEvents="none" style={[s.skip, skip.dir < 0 ? s.skipLeft : s.skipRight]}>
-          <Icon ios={skip.dir < 0 ? 'backward.fill' : 'forward.fill'} md={skip.dir < 0 ? 'fast_rewind' : 'fast_forward'} size={26} color="#fff" />
-          <Text style={s.skipText}>{skip.total} seconds</Text>
-        </View>
-      )}
+      <Fade show={skip.on} style={[s.skip, skip.dir < 0 ? s.skipLeft : s.skipRight]}>
+        <Icon ios={skip.dir < 0 ? 'backward.fill' : 'forward.fill'} md={skip.dir < 0 ? 'fast_rewind' : 'fast_forward'} size={26} color="#fff" />
+        <Text style={s.skipText}>{skip.total} seconds</Text>
+      </Fade>
 
-      {swipeTo !== null && (
-        <View pointerEvents="none" style={s.center}>
-          <View style={s.swipe}>
-            <Text style={s.swipeTime}>{clock(swipeTo)}</Text>
-            <Text style={s.swipeDelta}>{`${swipeTo >= currentTime ? '+' : '−'}${clock(Math.abs(swipeTo - currentTime))}`}</Text>
-          </View>
-        </View>
-      )}
+      <Fade show={swiping} style={s.center}>
+        <SwipeTime head={head} on={swiping} />
+      </Fade>
 
-      <Animated.View pointerEvents={hit} style={[StyleSheet.absoluteFill, { opacity: swipeTo === null ? hudOpacity : 0 }]} aria-hidden={!hudOn}>
-        <View pointerEvents={hit} style={[s.center, { paddingBottom: narrow ? 0 : 32, opacity: scrubbing || skip ? 0 : 1 }]}>
+      <Animated.View pointerEvents={hit} style={[StyleSheet.absoluteFill, { opacity: hud }]} aria-hidden={!hudOn}>
+        {/* Upright, the "10 seconds" note would sit on top of these buttons. */}
+        <View pointerEvents={hit} style={[s.center, { paddingBottom: narrow ? 0 : 32, opacity: scrubbing || (skip.on && narrow) ? 0 : 1 }]}>
           <View pointerEvents={hit} style={[s.middle, { gap: narrow ? 28 : 56 }]}>
             <IconButton icon={['gobackward.10', 'replay_10']} size={32} box={56} label="Back 10 seconds" onPress={() => (skipBy(-1), poke())} />
             <Pressable onPress={togglePlay} style={({ pressed }) => [s.play, pressed && s.pressed]} hitSlop={8} accessibilityRole="button" accessibilityLabel={playing ? 'Pause' : 'Play'}>
-              {buffering ? <ActivityIndicator color="#fff" /> : <Icon ios={playing ? 'pause.fill' : 'play.fill'} md={playing ? 'pause' : 'play_arrow'} size={40} color="#fff" />}
+              {waiting ? <ActivityIndicator color="#fff" /> : <Icon ios={playing ? 'pause.fill' : 'play.fill'} md={playing ? 'pause' : 'play_arrow'} size={40} color="#fff" />}
             </Pressable>
             <IconButton icon={['goforward.10', 'forward_10']} size={32} box={56} label="Forward 10 seconds" onPress={() => (skipBy(1), poke())} />
           </View>
         </View>
 
-        <View pointerEvents={hit} style={[s.top, pad, { paddingTop: insets.top + (narrow ? 4 : 10) }]}>
+        <Animated.View pointerEvents={hit} style={[s.top, pad, { paddingTop: barTop, paddingRight: insets.right + 12 + 48 }, slide(-10)]}>
           {!!onBack && <IconButton icon={['chevron.left', 'arrow_back']} size={24} label="Go back" onPress={onBack} />}
           <View style={{ flex: 1, minWidth: 0 }} pointerEvents="none">
             <Text style={s.title} numberOfLines={1}>
@@ -590,32 +616,20 @@ export function NativePlayer({
             </Text>
           </View>
           {hasEpisodes && <TextButton icon={['list.bullet', 'playlist_play']} label={narrow ? '' : 'Episodes'} a11y="Episodes" onPress={openMenu('episodes')} />}
-          <IconButton
-            icon={['lock.fill', 'lock']}
-            label="Lock controls"
-            onPress={() => {
-              setLocked(true);
-              setShowUnlock(true);
-            }}
-          />
           <IconButton icon={['gearshape.fill', 'settings']} label="Settings" onPress={openMenu('main')} />
-        </View>
+        </Animated.View>
 
-        <View pointerEvents={hit} style={[s.bottom, pad, { paddingBottom: insets.bottom + (narrow ? 0 : 6) }]}>
-          <View style={s.timeline}>
-            <Text style={s.time}>{clock(currentTime)}</Text>
-            <Scrubber
-              position={currentTime}
-              duration={duration}
-              buffered={buffered}
-              onSeek={(t) => {
-                seekTo(t);
-                poke();
-              }}
-              onScrubbing={setScrubbing}
-            />
-            <Text style={[s.time, { textAlign: 'right', color: colors.textDim }]}>{duration > 0 ? `-${clock(duration - currentTime)}` : '0:00'}</Text>
-          </View>
+        <Animated.View pointerEvents={hit} style={[s.bottom, pad, { paddingBottom: insets.bottom + (narrow ? 0 : 6) }, slide(10)]}>
+          <Timeline
+            head={head}
+            duration={duration}
+            active={hudOn}
+            onSeek={(t) => {
+              seekTo(t);
+              poke();
+            }}
+            onScrubbing={setScrubbing}
+          />
           <View style={s.actions}>
             <View style={s.side}>
               <TextButton icon={['gauge.with.dots.needle.67percent', 'speed']} label={narrow ? '' : rate === 1 ? 'Speed' : `${rate}x`} a11y={`Speed, ${rate}x`} onPress={openMenu('speed')} />
@@ -637,8 +651,23 @@ export function NativePlayer({
               {WEB && <IconButton icon={['arrow.up.left.and.arrow.down.right', 'fullscreen']} label="Full screen" onPress={() => void videoRef.current?.enterFullscreen()} />}
             </View>
           </View>
-        </View>
+        </Animated.View>
       </Animated.View>
+
+      {/* Lock and unlock are the same button in the same corner. Locked, a tap on the picture shows it. */}
+      <Fade show={hudOn || (locked && showUnlock)} touch style={[s.lock, { top: barTop, right: insets.right + 12 }]}>
+        <Pressable
+          onPress={() => {
+            setLocked(!locked);
+            if (locked) poke();
+            else setShowUnlock(true);
+          }}
+          style={({ pressed }) => [s.iconBtn, s.lockBtn, locked && s.lockOn, pressed && s.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={locked ? 'Unlock controls' : 'Lock controls'}>
+          <Icon ios={locked ? 'lock.fill' : 'lock.open.fill'} md={locked ? 'lock' : 'lock_open'} size={22} color="#fff" />
+        </Pressable>
+      </Fade>
 
       {failed && (
         <View style={s.failed}>
@@ -658,33 +687,14 @@ export function NativePlayer({
         </View>
       )}
 
-      {(!!toast || holding) && (
-        <View pointerEvents="none" style={[s.toastWrap, { top: insets.top + (narrow ? 12 : 20) }]}>
-          <View style={s.toast}>
-            <Text style={s.toastText}>{holding ? '2x speed' : toast}</Text>
-          </View>
+      <Fade show={toast.on} style={[s.toastWrap, { top: insets.top + (narrow ? 12 : 20) }]}>
+        <View style={s.toast}>
+          <Text style={s.toastText}>{toast.text}</Text>
         </View>
-      )}
-
-      {locked && showUnlock && (
-        <View pointerEvents="box-none" style={s.center}>
-          <Pressable
-            onPress={() => {
-              setLocked(false);
-              setShowUnlock(false);
-              poke();
-            }}
-            style={({ pressed }) => [s.unlock, pressed && { opacity: 0.85 }]}
-            accessibilityRole="button"
-            accessibilityLabel="Tap to unlock">
-            <Icon ios="lock.fill" md="lock" size={18} color="#000" />
-            <Text style={s.unlockText}>Tap to unlock</Text>
-          </Pressable>
-        </View>
-      )}
+      </Fade>
 
       {!!menu && !locked && (
-        <PlayerPanel key={menu} title={TITLES[menu]} onBack={menu === 'main' || menu === 'episodes' ? undefined : openMenu('main')} onClose={() => setMenu(null)} scroll={menu !== 'episodes'}>
+        <PlayerPanel title={TITLES[menu]} open={menuOpen} onBack={menu === 'main' || menu === 'episodes' ? undefined : openMenu('main')} onClose={() => setMenu(null)} scroll={menu !== 'episodes'}>
           {menu === 'main' && (
             <>
               <PanelGroup>
@@ -742,7 +752,7 @@ export function NativePlayer({
                     setSelectedLang(item.lang);
                     // Keep the quality when this language has it.
                     if (!item.qualities.includes(selectedQuality)) setSelectedQuality(startQuality(item.qualities, prefs));
-                    setMenu(null);
+                    closeMenu();
                   }}
                 />
               ))}
@@ -759,7 +769,7 @@ export function NativePlayer({
                     selected={label === activeSub}
                     onPress={() => {
                       setPlayerPrefs({ subtitle: label });
-                      setMenu(null);
+                      closeMenu();
                     }}
                   />
                 ))}
@@ -805,7 +815,7 @@ export function NativePlayer({
                   onPress={() => {
                     playerRef.current.playbackRate = sp;
                     onRate?.(sp);
-                    setMenu(null);
+                    closeMenu();
                   }}
                 />
               ))}
@@ -840,7 +850,7 @@ export function NativePlayer({
               loading={episodesLoading}
               onSeason={onSelectSeason}
               onPick={(sn, ep) => {
-                setMenu(null);
+                closeMenu();
                 onSelectEpisode?.(sn, ep);
               }}
             />
@@ -872,9 +882,28 @@ function TextButton({ icon, label, a11y, onPress }: { icon: IconPair; label: str
   );
 }
 
+/** What is being said now. Draws again only when the line changes. */
+function SubtitleLine({ head, cues, style }: { head: Signal<Playhead>; cues: VttCue[]; style: TextStyle }) {
+  const line = useSignal(head, ({ time }) => cues.find((c) => time >= c.start && time <= c.end)?.text ?? '');
+  return line ? <Text style={[s.subText, style]}>{line}</Text> : null;
+}
+
+/** Where a swipe over the picture would land. */
+function SwipeTime({ head, on }: { head: Signal<Playhead>; on: boolean }) {
+  const to = useSignal(head, (h) => Math.floor(h.swipe), on);
+  const by = useSignal(head, (h) => Math.round(h.swipe - h.time), on);
+  return (
+    <View style={s.swipe}>
+      <Text style={s.swipeTime}>{clock(to)}</Text>
+      <Text style={s.swipeDelta}>{`${by >= 0 ? '+' : '−'}${clock(Math.abs(by))}`}</Text>
+    </View>
+  );
+}
+
 const fill = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000', overflow: 'hidden' },
+  video: { ...fill, width: '100%', height: '100%' }, // without a size, a browser shows the file's own size, cut off
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: '30%' },
   bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: '45%' },
   center: { ...fill, alignItems: 'center', justifyContent: 'center' },
@@ -885,16 +914,14 @@ const s = StyleSheet.create({
   middle: { flexDirection: 'row', alignItems: 'center' },
   play: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.14)' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  title: { fontSize: 15.5, fontWeight: '800', letterSpacing: -0.2, color: '#fff' },
+  title: { fontSize: 15.5, fontWeight: '500', letterSpacing: -0.2, color: '#fff' },
   subtitle: { marginTop: 1, fontSize: 12, fontWeight: '500', color: colors.textDim },
   bottom: { position: 'absolute', bottom: 0, left: 0, right: 0 },
-  timeline: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8 },
-  time: { minWidth: 42, fontSize: 12.5, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
   actions: { flexDirection: 'row', justifyContent: 'space-between' },
   side: { flexDirection: 'row', alignItems: 'center' },
   subWrap: { position: 'absolute', alignItems: 'center' },
   subText: { textAlign: 'center', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
-  skip: { position: 'absolute', top: 0, bottom: 0, width: '34%', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.12)' },
+  skip: { position: 'absolute', top: 0, bottom: 0, width: '30%', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.12)' },
   skipLeft: { left: 0, borderTopRightRadius: 999, borderBottomRightRadius: 999 },
   skipRight: { right: 0, borderTopLeftRadius: 999, borderBottomLeftRadius: 999 },
   skipText: { fontSize: 13, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
@@ -907,8 +934,9 @@ const s = StyleSheet.create({
   toastWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   toast: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.78)' },
   toastText: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  unlock: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 20, borderRadius: radius.pill, backgroundColor: '#fff' },
-  unlockText: { fontSize: 14, fontWeight: '800', color: '#000' },
+  lock: { position: 'absolute' },
+  lockBtn: { width: 44, height: 44, borderRadius: 22 },
+  lockOn: { backgroundColor: 'rgba(0,0,0,0.5)' },
   note: { fontSize: 12.5, lineHeight: 18, color: colors.muted, paddingHorizontal: 4 },
   preview: { height: 84, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: '#52525b' },
   colorRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingLeft: 14, paddingRight: 8, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.06)' },

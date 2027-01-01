@@ -7,6 +7,7 @@ import { DownloadPickerSheet } from '@/components/download-picker';
 import { EpisodeRow, EpisodesHeader, ROW_GAP, ROW_H, SeasonTabs, useSeasonEpisodes } from '@/components/episodes-viewer';
 import { openWatch } from '@/components/hero';
 import { EmptyState, ErrorState, Loading } from '@/components/states';
+import { usePageBottom } from '@/lib/insets';
 import { api } from '@/lib/api';
 import { downloadIdFor, enqueueBatchEpisodes, enqueueDownload, useDownloads } from '@/lib/downloads';
 import type { EpisodeItem } from '@/lib/types';
@@ -14,6 +15,7 @@ import { colors } from '@/theme';
 
 /** Every episode of a season in one page-scrolling list (opened from "See all" on the detail page). */
 export default function EpisodesScreen() {
+  const pageBottom = usePageBottom();
   const { slug, id: fallbackId, season } = useLocalSearchParams<{ slug: string; id?: string; season?: string }>();
   const detail = useQuery({ queryKey: ['detail', slug], queryFn: () => api.detail(slug, fallbackId) });
   const media = detail.data?.media;
@@ -64,7 +66,7 @@ export default function EpisodesScreen() {
       <FlatList
         data={loading || error ? [] : sorted}
         keyExtractor={(e) => `${e.seasonNumber}-${e.episodeNumber}`}
-        contentContainerStyle={s.list}
+        contentContainerStyle={[s.list, { paddingBottom: pageBottom + 24 }]}
         ItemSeparatorComponent={() => <View style={{ height: ROW_GAP }} />}
         getItemLayout={(_, i) => ({ length: ROW_H + ROW_GAP, offset: (ROW_H + ROW_GAP) * i, index: i })}
         initialNumToRender={10}

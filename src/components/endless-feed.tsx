@@ -2,8 +2,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type FlatListProps } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Animated, FlatList, Platform, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type FlatListProps } from 'react-native';
+import { usePageBottom } from '@/lib/insets';
 import { fetchAnimeSimilar } from '@/lib/anime-themes';
 import { todaySeed, type Feed, type FeedPage, type Section, type Theme } from '@/lib/feed';
 import { useHistory } from '@/lib/history';
@@ -20,6 +20,7 @@ import { GenreGrid } from './genre-grid';
 import { Icon } from './icon';
 import { Rail } from './rails';
 import { ErrorState, Skeleton } from './states';
+import { Tap } from './tap';
 import { TitleList } from './title-list';
 
 /** How a section looks. Pages mix these, so scrolling never feels like one long list of the same row. */
@@ -115,7 +116,7 @@ export function EndlessFeed({
   word: { one: string; many: string };
   children: ReactNode;
 }) {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const { width } = useWindowDimensions();
   const { cols, cardW } = posterGrid(width);
   const hdr = useCollapsibleHeader(CHIPS_H);
@@ -194,24 +195,25 @@ export function EndlessFeed({
           onEndReached={loadMore}
           onEndReachedThreshold={1.5}
           onViewableItemsChanged={onViewable}
-          initialNumToRender={3}
-          maxToRenderPerBatch={4}
+          // Small batches: a few rows at once would stop the scrolling.
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingTop: hdr.height, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ paddingTop: hdr.height, paddingBottom: pageBottom + 24 }}
           refreshControl={<RefreshControl refreshing={top.isRefetching || feed.isPlaceholderData} onRefresh={refresh} tintColor={colors.text} progressViewOffset={hdr.height} />}
         />
       )}
 
       {deep && (
-        <Pressable
+        <Tap
           onPress={() => list.current?.scrollToOffset({ offset: 0, animated: rows.length < 40 })}
-          style={({ pressed }) => [s.up, { bottom: insets.bottom + 16 }, pressed && { opacity: 0.8 }]}
+          style={[s.up, { bottom: pageBottom + 14 }]}
           accessibilityRole="button"
           accessibilityLabel="Back to top">
           <Icon ios="arrow.up" md="arrow_upward" size={20} color="#000" />
-        </Pressable>
+        </Tap>
       )}
 
       <AppHeader collapse={hdr}>
@@ -253,6 +255,22 @@ export function ForYou({ kind }: { kind: 'anime' | 'series' | 'movies' }) {
 }
 
 type FeedRowProps = { row: Row; width: number; cardW: number; word: { one: string; many: string }; genres?: readonly string[]; chips: Theme[] };
+
+const sameList = (a: MediaItem[], b: MediaItem[]) => a === b || (a.length === b.length && a.every((m, i) => m === b[i]));
+
+/** Every loaded page makes new row objects; rows that show the same titles must not be drawn again in the middle of a scroll. */
+function sameRow(a: FeedRowProps, b: FeedRowProps) {
+  if (a.width !== b.width || a.cardW !== b.cardW || a.word !== b.word || a.genres !== b.genres || a.chips !== b.chips) return false;
+  const x = a.row;
+  const y = b.row;
+  if (x === y) return true;
+  if (x.key !== y.key) return false;
+  if (x.type === 'section') return y.type === 'section' && x.look === y.look && x.section === y.section && sameList(x.items, y.items);
+  if (x.type === 'grid' || x.type === 'pick') return y.type === x.type && sameList(x.items, y.items);
+  if (x.type === 'genres') return y.type === 'genres' && sameList(x.pool, y.pool);
+  if (x.type === 'wide') return y.type === 'wide' && x.item === y.item;
+  return x.type === y.type;
+}
 
 const FeedRow = memo(function FeedRow({ row, width, cardW, word, genres, chips }: FeedRowProps) {
   const full = width - layout.gutter * 2;
@@ -311,7 +329,7 @@ const FeedRow = memo(function FeedRow({ row, width, cardW, word, genres, chips }
       <PosterRow items={rest.slice(0, perRow)} cardW={cardW} />
     </View>
   );
-});
+}, sameRow);
 
 function PosterRow({ items, cardW }: { items: MediaItem[]; cardW: number }) {
   return (
@@ -372,7 +390,7 @@ const s = StyleSheet.create({
   footerText: { fontSize: 13.5, color: colors.muted },
   up: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text },
   pick: { marginTop: layout.section, marginHorizontal: layout.gutter, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.card },
-  pickTitle: { fontSize: 20, fontWeight: '900', letterSpacing: -0.4, color: colors.text },
+  pickTitle: { fontSize: 20, fontWeight: '400', letterSpacing: -0.4, color: colors.text },
   pickText: { fontSize: 13.5, lineHeight: 19, color: colors.textDim },
   fan: { width: 118, height: 130 },
   fanCard: { position: 'absolute', top: 5, width: 80, height: 120, borderRadius: 10, backgroundColor: colors.cardHigh, borderWidth: 2, borderColor: colors.card },

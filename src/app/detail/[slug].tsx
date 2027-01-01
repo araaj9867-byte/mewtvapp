@@ -3,26 +3,28 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Easing, FlatList, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, formatLabel } from '@/lib/api';
 import { downloadIdFor, enqueueDownload, pauseDownload, resumeDownload, useDownloadItem } from '@/lib/downloads';
 import { useHistory } from '@/lib/history';
+import { usePageBottom } from '@/lib/insets';
 import { useAppMode } from '@/lib/mode';
 import { getPreview, takeHero, type Hero, type Rect } from '@/lib/transition';
 import type { MediaDetail } from '@/lib/types';
 import { toggleWatchlist, useInWatchlist } from '@/lib/watchlist';
 import { colors, layout } from '@/theme';
-import { SectionHeading } from '@/components/bits';
-import { PosterCard } from '@/components/cards';
 import { CastRow } from '@/components/cast';
 import { DownloadPickerSheet } from '@/components/download-picker';
 import { EpisodesViewer } from '@/components/episodes-viewer';
 import { openWatch } from '@/components/hero';
 import { Icon } from '@/components/icon';
+import { Rail } from '@/components/rails';
 import { goBack } from '@/components/site';
 import { ErrorState, Skeleton } from '@/components/states';
+import { Tap } from '@/components/tap';
 
 const STATUS: Record<string, string> = {
   RELEASING: 'Ongoing',
@@ -54,6 +56,7 @@ export default function DetailScreen() {
   const queryClient = useQueryClient();
   const { slug, id: fallbackId } = useLocalSearchParams<{ slug: string; id?: string }>();
   const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const { width } = useWindowDimensions();
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ['detail', mode, slug], queryFn: () => api.detail(slug, fallbackId) });
 
@@ -82,6 +85,14 @@ export default function DetailScreen() {
     });
   };
   const flying = !!hero;
+
+  // Episodes, cast and the rest are heavy to build; they wait until the page has finished arriving.
+  const [settled, setSettled] = useState(false);
+  const [arrival] = useState(hero ? 520 : 300);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), arrival);
+    return () => clearTimeout(t);
+  }, [arrival]);
 
   const [scrollY] = useState(() => new Animated.Value(0));
   const [dlPickerOpen, setDlPickerOpen] = useState(false);
@@ -125,7 +136,7 @@ export default function DetailScreen() {
       <Animated.ScrollView
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 48 }}
+        contentContainerStyle={{ paddingBottom: pageBottom + 28 }}
         showsVerticalScrollIndicator={false}>
         {/* Banner with title logo */}
         <View ref={bannerRef} onLayout={measureTarget} style={{ height: bannerH + insets.top }}>
@@ -167,14 +178,14 @@ export default function DetailScreen() {
             {!!media.genres?.length && (
               <View style={s.genres}>
                 {media.genres.slice(0, 4).map((g) => (
-                  <Pressable
+                  <Tap
                     key={g}
-                    onPress={() => router.push({ pathname: '/explore', params: { q: g } })}
+                    onPress={() => router.push({ pathname: '/search', params: { q: g } })}
                     hitSlop={4}
-                    style={({ pressed }) => [s.genre, pressed && s.pressed]}
+                    style={s.genre}
                     accessibilityRole="button">
                     <Text style={s.genreText}>{g}</Text>
-                  </Pressable>
+                  </Tap>
                 ))}
               </View>
             )}
@@ -184,13 +195,14 @@ export default function DetailScreen() {
         <View style={s.body}>
           {!!airing && <AiringBox target={airing} episode={media.nextAirEp} />}
 
-          <Pressable
+          <Tap
             onPress={() => openWatch(key, isMovie ? 1 : startEp, startSeason, media.id)}
-            style={({ pressed }) => [s.watch, pressed && { opacity: 0.88, transform: [{ scale: 0.99 }] }]}
+            scale={0.98}
+            style={s.watch}
             accessibilityRole="button">
             <Icon ios="play.fill" md="play_arrow" size={18} color="#000" />
             <Text style={s.watchText}>{isMovie ? 'Watch now' : `${resume ? 'Continue' : 'Watch now'}  ·  EP ${startEp}`}</Text>
-          </Pressable>
+          </Tap>
 
           <View style={s.row}>
             {isMovie && (
@@ -229,24 +241,18 @@ export default function DetailScreen() {
                 }}
               />
             )}
-            {!!media.trailerKey && (
-              <OutlineButton icon={<Icon ios="play.circle" md="play_circle" size={18} />} label="Trailer" onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${media.trailerKey}`)} />
-            )}
             <OutlineButton
               icon={<Icon ios={saved ? 'checkmark' : 'plus'} md={saved ? 'check' : 'add'} size={18} />}
               label={saved ? 'In library' : 'Add to library'}
-              onPress={() => toggleWatchlist(media)}
+              onPress={() => {
+                if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+                toggleWatchlist(media);
+              }}
             />
           </View>
 
           {!!media.overview && <Synopsis text={media.overview} />}
 
-          {isPending && !data && (
-            <View style={s.loadingMore}>
-              <ActivityIndicator color={colors.text} />
-              <Text style={s.loadingText}>Loading episodes and details…</Text>
-            </View>
-          )}
           {isError && !data && (
             <Pressable onPress={() => refetch()} style={s.loadingMore} accessibilityRole="button">
               <Icon ios="arrow.clockwise" md="refresh" size={16} color={colors.muted} />
@@ -255,7 +261,8 @@ export default function DetailScreen() {
           )}
         </View>
 
-        <View style={{ gap: 34, marginTop: 30 }}>
+        {settled && !(isPending && !data) ? (
+          <FadeUp>
           {!isMovie && seasons.length > 0 && (
             <EpisodesViewer
               tvId={media.id}
@@ -269,20 +276,19 @@ export default function DetailScreen() {
           )}
           {!!media.cast?.length && <CastRow cast={media.cast} title={mode === 'anime' ? 'Characters' : 'Cast'} />}
           {!!media.similar?.length && (
-            <View>
-              <SectionHeading title="More Like This" subtitle={`Fans of ${media.title} also enjoyed`} />
-              <FlatList
-                data={media.similar}
-                keyExtractor={(it, i) => `${it.id}-${i}`}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 16 }}
-                ItemSeparatorComponent={() => <View style={{ width: layout.gap }} />}
-                renderItem={({ item }) => <PosterCard item={item} />}
-              />
-            </View>
+            <Rail flush title="More like this" subtitle={`Fans of ${media.title} also enjoyed`} items={media.similar} />
           )}
-        </View>
+          </FadeUp>
+        ) : (
+          <View style={s.below}>
+            <View style={{ paddingHorizontal: layout.gutter, gap: 10 }}>
+              <Skeleton width={130} height={22} radius={6} />
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} width="100%" height={96} />
+              ))}
+            </View>
+          </View>
+        )}
       </Animated.ScrollView>
 
       {/* Solid bar with the title fades in once the banner scrolls away */}
@@ -318,6 +324,15 @@ export default function DetailScreen() {
       )}
     </View>
   );
+}
+
+/** The lower half of the page, easing in once it is ready. */
+function FadeUp({ children }: { children: ReactNode }) {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [v]);
+  return <Animated.View style={[s.below, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}>{children}</Animated.View>;
 }
 
 /** The card's image travelling from where it was tapped to its place on this page. */
@@ -411,10 +426,13 @@ function AiringBox({ target, episode }: { target: number; episode?: number | nul
 
 function OutlineButton({ icon, label, onPress }: { icon: ReactNode; label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.outline, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
+    <Tap onPress={onPress} style={s.outline} accessibilityRole="button" accessibilityLabel={label}>
       {icon}
-      <Text style={s.outlineText}>{label}</Text>
-    </Pressable>
+      {/* Always one line: on a narrow phone or with large text it gets a little smaller instead of leaving the box. */}
+      <Text style={s.outlineText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.25}>
+        {label}
+      </Text>
+    </Tap>
   );
 }
 
@@ -457,8 +475,8 @@ const s = StyleSheet.create({
   bigTitle: {
     fontSize: 30,
     lineHeight: 34,
-    fontWeight: '900',
-    letterSpacing: -0.6,
+    fontWeight: '600',
+    letterSpacing: -0.4,
     color: colors.text,
     textAlign: 'center',
     textShadowColor: 'rgba(0,0,0,0.7)',
@@ -469,21 +487,22 @@ const s = StyleSheet.create({
   romaji: { fontSize: 14, color: colors.muted },
   facts: { fontSize: 14, lineHeight: 21, color: colors.textDim },
   score: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  scoreText: { fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
+  scoreText: { fontSize: 16, fontWeight: '600', color: colors.text, fontVariant: ['tabular-nums'] },
   synopsis: { fontSize: 14.5, lineHeight: 21, color: 'rgba(229,231,235,0.86)' },
-  readMore: { fontSize: 14, fontWeight: '700', color: colors.text },
+  readMore: { fontSize: 14, fontWeight: '500', color: colors.text },
   body: { paddingHorizontal: layout.gutter, gap: 14, marginTop: 16 },
   genres: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   genre: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
-  genreText: { fontSize: 12.5, fontWeight: '600', color: colors.text },
+  genreText: { fontSize: 12.5, fontWeight: '500', color: colors.text },
   airing: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
-  airingText: { flex: 1, fontSize: 14.5, fontWeight: '700', color: colors.text },
+  airingText: { flex: 1, fontSize: 14.5, fontWeight: '500', color: colors.text },
   airingWhen: { fontSize: 13, color: colors.muted },
   watch: { height: 54, borderRadius: 12, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  watchText: { fontSize: 16.5, fontWeight: '800', color: '#000' },
+  watchText: { fontSize: 16.5, fontWeight: '600', color: '#000' },
   row: { flexDirection: 'row', gap: 12 },
-  outline: { flex: 1, height: 50, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  outlineText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  outline: { flex: 1, minWidth: 0, height: 50, paddingHorizontal: 8, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  below: { gap: 34, marginTop: 30 },
+  outlineText: { flexShrink: 1, fontSize: 14.5, fontWeight: '500', color: colors.text },
   loadingMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 10 },
   loadingText: { fontSize: 12.5, color: colors.muted },
   bar: {
@@ -498,7 +517,7 @@ const s = StyleSheet.create({
     paddingLeft: 64,
     paddingRight: 16,
   },
-  barTitle: { fontSize: 16.5, fontWeight: '800', color: colors.text },
+  barTitle: { fontSize: 17, fontWeight: '400', color: colors.text },
   back: {
     position: 'absolute',
     left: 12,

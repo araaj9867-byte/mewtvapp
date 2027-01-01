@@ -1,15 +1,16 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Animated, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Alert, Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { randomAnimeId } from '@/lib/anilist';
 import { useAccount } from '@/lib/auth';
-import { setAppMode, useAppMode } from '@/lib/mode';
+import { setAppMode, useAppMode, type AppMode } from '@/lib/mode';
 import { fetchHome } from '@/lib/tmdb';
 import { colors } from '@/theme';
 import { Icon } from './icon';
 import { goBack } from './site';
+import { Tap } from './tap';
 import { Wordmark } from './wordmark';
 
 export const HEADER_HEIGHT = 58;
@@ -56,16 +57,17 @@ type Collapse = ReturnType<typeof useCollapsibleHeader>;
  * App-wide solid header: MewTV logo + name on the left, random anime and
  * account buttons on the right. `children` render under the logo row
  * (search box, day picker…) and hide together with it. `plain` leaves the
- * right side empty, e.g. on the account page itself.
+ * right side empty, e.g. on the account page itself; `actions` go next to
+ * the account button.
  */
-export function AppHeader({ back, collapse, title, subtitle, plain, children }: { back?: boolean; collapse?: Collapse; title?: string; subtitle?: string; plain?: boolean; children?: ReactNode }) {
+export function AppHeader({ back, collapse, title, subtitle, plain, actions, children }: { back?: boolean; collapse?: Collapse; title?: string; subtitle?: string; plain?: boolean; actions?: ReactNode; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 410;
   const body = (
     <>
       <View style={[s.row, compact && s.rowCompact]}>
-        {back && <SquareButton compact={compact} onPress={goBack} label="Go back" icon={<Icon ios="chevron.left" md="arrow_back" size={compact ? 18 : 20} />} />}
+        {back && <RoundButton compact={compact} onPress={goBack} label="Go back" icon={<Icon ios="chevron.left" md="arrow_back" size={compact ? 18 : 20} />} />}
         {title ? (
           <View style={{ flexShrink: 1 }}>
             <Text style={[s.title, back && s.titleBack]} accessibilityRole="header" numberOfLines={1}>
@@ -85,6 +87,7 @@ export function AppHeader({ back, collapse, title, subtitle, plain, children }: 
         )}
         <View style={{ flex: 1, minWidth: 4 }} />
         {!back && !title && <ModeSwitch compact={compact} />}
+        {actions}
         {!title && !plain && <RandomButton compact={compact} />}
         {!plain && <AccountButton compact={compact} />}
       </View>
@@ -100,29 +103,53 @@ export function AppHeader({ back, collapse, title, subtitle, plain, children }: 
   );
 }
 
-function SquareButton({ onPress, label, icon, busy, compact }: { onPress: () => void; label: string; icon: ReactNode; busy?: boolean; compact?: boolean }) {
+export function RoundButton({ onPress, label, icon, busy, compact }: { onPress: () => void; label: string; icon: ReactNode; busy?: boolean; compact?: boolean }) {
   return (
-    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [s.square, compact && s.squareCompact, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
+    <Tap onPress={onPress} hitSlop={4} scale={0.9} style={[s.round, compact && s.roundCompact]} accessibilityRole="button" accessibilityLabel={label}>
       {busy ? <ActivityIndicator size="small" color={colors.text} /> : icon}
-    </Pressable>
+    </Tap>
   );
 }
 
 function ModeSwitch({ compact }: { compact?: boolean }) {
   const mode = useAppMode();
+  const optW = compact ? 56 : 64;
+  // The thumb moves first; the page behind it is rebuilt once it has arrived.
+  const [shown, setShown] = useState(mode);
+  const [x] = useState(() => new Animated.Value(mode === 'anime' ? 1 : 0));
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const slide = useCallback((m: AppMode) => {
+    Animated.timing(x, { toValue: m === 'anime' ? 1 : 0, duration: 170, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [x]);
+  // Changed somewhere else, e.g. by opening a saved anime from the library.
+  const [seen, setSeen] = useState(mode);
+  if (seen !== mode) {
+    setSeen(mode);
+    setShown(mode);
+  }
+  useEffect(() => slide(mode), [mode, slide]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const pick = (m: AppMode) => {
+    if (timer.current) clearTimeout(timer.current);
+    setShown(m);
+    slide(m);
+    timer.current = setTimeout(() => setAppMode(m), 150);
+  };
   return (
-    <View style={[s.modePill, compact && s.modePillCompact]} accessibilityRole="tablist">
+    <View style={s.modePill} accessibilityRole="tablist">
+      <Animated.View pointerEvents="none" style={[s.modeThumb, { width: optW, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, optW] }) }] }]} />
       {(['movies', 'anime'] as const).map((m) => {
-        const active = mode === m;
+        const active = shown === m;
         return (
           <Pressable
             key={m}
-            onPress={() => setAppMode(m)}
-            style={[s.modeOpt, compact && s.modeOptCompact, active && s.modeOptOn]}
+            onPress={() => pick(m)}
+            hitSlop={{ top: 8, bottom: 8 }}
+            style={[s.modeOpt, { width: optW }]}
             accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
+            aria-selected={active}
             accessibilityLabel={m === 'movies' ? 'Switch to Movies' : 'Switch to Anime'}>
-            <Text style={[s.modeTxt, compact && s.modeTxtCompact, active && s.modeTxtOn]}>{m === 'movies' ? 'Movies' : 'Anime'}</Text>
+            <Text style={[s.modeTxt, active && s.modeTxtOn]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{m === 'movies' ? 'Movies' : 'Anime'}</Text>
           </Pressable>
         );
       })}
@@ -130,7 +157,7 @@ function ModeSwitch({ compact }: { compact?: boolean }) {
   );
 }
 
-function RandomButton({ compact }: { compact?: boolean }) {
+export function RandomButton({ compact }: { compact?: boolean }) {
   const mode = useAppMode();
   const [busy, setBusy] = useState(false);
   const roll = async () => {
@@ -156,7 +183,7 @@ function RandomButton({ compact }: { compact?: boolean }) {
       setBusy(false);
     }
   };
-  return <SquareButton compact={compact} onPress={roll} busy={busy} label={mode === 'movies' ? 'Open a random movie' : 'Open a random anime'} icon={<Icon ios="shuffle" md="shuffle" size={compact ? 17 : 19} />} />;
+  return <RoundButton compact={compact} onPress={roll} busy={busy} label={mode === 'movies' ? 'Open a random movie' : 'Open a random anime'} icon={<Icon ios="shuffle" md="shuffle" size={compact ? 17 : 19} />} />;
 }
 
 /** Your photo (or first letter) in a circle; a dot asks you to sign in again. */
@@ -164,15 +191,15 @@ function AccountButton({ compact }: { compact?: boolean }) {
   const account = useAccount();
   const size = compact ? 36 : 40;
   return (
-    <Pressable
+    <Tap
       onPress={() => router.push('/account')}
       hitSlop={6}
-      style={({ pressed }) => pressed && s.pressed}
+      scale={0.9}
       accessibilityRole="button"
       accessibilityLabel={account ? `Profile: ${account.name}${account.expired ? '. Sign in again' : ''}` : 'Profile and sign in'}>
       <Avatar size={size} />
       {account?.expired && <View style={s.alert} />}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -186,7 +213,7 @@ export function Avatar({ size }: { size: number }) {
       {photo ? (
         <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => setFailed(photo)} />
       ) : account ? (
-        <Text style={{ fontSize: size * 0.42, fontWeight: '800', color: colors.text }}>{account.name.trim()[0]?.toUpperCase() ?? '?'}</Text>
+        <Text style={{ fontSize: size * 0.42, fontWeight: '500', color: colors.text }}>{account.name.trim()[0]?.toUpperCase() ?? '?'}</Text>
       ) : (
         <Icon ios="person.fill" md="person" size={size * 0.55} color={colors.textDim} />
       )}
@@ -201,66 +228,18 @@ const s = StyleSheet.create({
   rowCompact: { gap: 6, paddingHorizontal: 12 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 4, flexShrink: 1 },
   brandCompact: { gap: 6 },
-  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colors.text, flexShrink: 1 },
+  title: { fontSize: 23, fontWeight: '400', letterSpacing: -0.3, color: colors.text, flexShrink: 1 },
   titleBack: { fontSize: 19 },
   subtitle: { marginTop: 1, fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
   logo: { width: 30, height: 30 },
   logoCompact: { width: 22, height: 22 },
-  square: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-  },
-  squareCompact: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-  },
+  round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  roundCompact: { width: 36, height: 36, borderRadius: 18 },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.cardHigh, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },
   alert: { position: 'absolute', top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: '#f87171', borderWidth: 2, borderColor: colors.bg },
-  pressed: { opacity: 0.7, transform: [{ scale: 0.95 }] },
-  modePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    padding: 3,
-    gap: 2,
-  },
-  modePillCompact: {
-    borderRadius: 10,
-    padding: 2,
-  },
-  modeOpt: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
-  },
-  modeOptCompact: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  modeOptOn: {
-    backgroundColor: '#fff',
-  },
-  modeTxt: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.muted,
-  },
-  modeTxtCompact: {
-    fontSize: 11,
-  },
-  modeTxtOn: {
-    color: '#000',
-  },
+  modePill: { flexDirection: 'row', alignItems: 'center', height: 36, padding: 3, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  modeThumb: { position: 'absolute', left: 3, top: 3, bottom: 3, borderRadius: 15, backgroundColor: colors.text },
+  modeOpt: { height: '100%', alignItems: 'center', justifyContent: 'center' },
+  modeTxt: { fontSize: 12, fontWeight: '500', color: colors.muted },
+  modeTxtOn: { color: '#000' },
 });

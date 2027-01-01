@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePageBottom } from '@/lib/insets';
 import { absolute, ANIME_API_BASE, api } from '@/lib/api';
 import { continueAsGuest, PROVIDER_NAME, useAccount, useIsGuest } from '@/lib/auth';
 import { confirmAction } from '@/lib/confirm';
@@ -31,7 +31,7 @@ function notify(title: string, message: string) {
 
 /** Profile, player defaults and app info. Everything is stored on this device. */
 export default function AccountScreen() {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const prefs = usePrefs();
   const account = useAccount();
   const guest = useIsGuest();
@@ -91,7 +91,7 @@ export default function AccountScreen() {
   return (
     <View style={s.root}>
       <AppHeader back plain title="Profile" />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 24 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: pageBottom + 24, gap: 24 }} keyboardShouldPersistTaps="handled">
         {/* Profile */}
         <View style={s.profile}>
           <Avatar size={84} />
@@ -244,7 +244,7 @@ function Seg({ options, labels, value, onChange }: { options: string[]; labels: 
         const on = o === value;
         return (
           <Pressable key={o} onPress={() => onChange(o)} style={[s.segBtn, on && { backgroundColor: colors.text }]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-            <Text style={[s.segText, on && { color: '#000', fontWeight: '800' }]}>{labels[i]}</Text>
+            <Text style={[s.segText, on && { color: '#000', fontWeight: '500' }]}>{labels[i]}</Text>
           </Pressable>
         );
       })}
@@ -256,16 +256,16 @@ const hair = StyleSheet.hairlineWidth;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   profile: { alignItems: 'center', paddingTop: 8, gap: 8 },
-  nameText: { marginTop: 4, fontSize: 24, fontWeight: '800', letterSpacing: -0.4, color: colors.text },
-  nameInput: { minWidth: 220, marginTop: 4, textAlign: 'center', fontSize: 22, fontWeight: '800', color: colors.text, paddingVertical: 4 },
+  nameText: { marginTop: 4, fontSize: 24, fontWeight: '400', letterSpacing: -0.4, color: colors.text },
+  nameInput: { minWidth: 220, marginTop: 4, textAlign: 'center', fontSize: 22, fontWeight: '400', color: colors.text, paddingVertical: 4 },
   via: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   viaText: { fontSize: 13.5, color: colors.textDim },
   expired: { fontSize: 14, lineHeight: 20, color: colors.textDim, textAlign: 'center' },
   stats: { flexDirection: 'row' },
   stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: { fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
+  statValue: { fontSize: 20, fontWeight: '500', color: colors.text, fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 12, color: colors.muted },
-  sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, color: colors.text },
+  sectionTitle: { fontSize: 16, fontWeight: '400', letterSpacing: -0.2, color: colors.text },
   card: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: hair, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 14, paddingVertical: 8 },
   rowBorder: { borderBottomWidth: hair, borderBottomColor: colors.border },

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePageBottom } from '@/lib/insets';
 import { AuthCancelled, signIn, type Provider } from '@/lib/auth';
 import { colors, radius } from '@/theme';
 import { AniListMark, GoogleMark } from './brand-marks';
@@ -28,10 +28,10 @@ export function useSignIn(onDone?: () => void) {
 
 /** The two ways to sign in, and the guest way around it. */
 export function SignIn({ onGuest, onDone }: { onGuest: () => void; onDone?: () => void }) {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const { busy, error, start } = useSignIn(onDone);
   return (
-    <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 28 }]}>
+    <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: pageBottom + 24 }]}>
       <View style={s.intro}>
         <Text style={s.title} accessibilityRole="header">
           Save your library
@@ -85,7 +85,7 @@ function ProviderButton({ mark, label, hint, onPress, busy, disabled }: { mark: 
 const s = StyleSheet.create({
   wrap: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingTop: 12, gap: 28 },
   intro: { gap: 10 },
-  title: { fontSize: 30, lineHeight: 35, fontWeight: '900', letterSpacing: -0.7, color: colors.text },
+  title: { fontSize: 30, lineHeight: 35, fontWeight: '400', letterSpacing: -0.7, color: colors.text },
   body: { fontSize: 15, lineHeight: 22, color: colors.textDim },
   provider: {
     minHeight: 68,
@@ -99,10 +99,10 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.16)',
   },
   mark: { width: 28, alignItems: 'center' },
-  providerText: { fontSize: 16, fontWeight: '700', color: colors.text },
+  providerText: { fontSize: 16, fontWeight: '500', color: colors.text },
   hint: { fontSize: 12.5, color: colors.muted },
   guest: { height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
-  guestText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  guestText: { fontSize: 15, fontWeight: '500', color: colors.text },
   error: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: radius.md, backgroundColor: 'rgba(239,68,68,0.12)' },
   errorText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: '#fecaca' },
   note: { fontSize: 12.5, lineHeight: 18, color: colors.muted },

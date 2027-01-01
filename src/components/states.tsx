@@ -74,7 +74,7 @@ export function Skeleton({ width, height, radius: r = radius.md }: { width: numb
 const s = StyleSheet.create({
   fill: { flex: 1, minHeight: 240, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 48 },
   inline: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24 },
-  title: { marginTop: 14, fontSize: 18, fontWeight: '800', letterSpacing: -0.3, color: colors.text, textAlign: 'center' },
+  title: { marginTop: 14, fontSize: 18, fontWeight: '400', letterSpacing: -0.3, color: colors.text, textAlign: 'center' },
   body: { marginTop: 6, maxWidth: 300, fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
   action: { marginTop: 20, height: 44 },
 });

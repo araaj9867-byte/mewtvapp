@@ -143,7 +143,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   cardBody: { flex: 1, gap: 3, minWidth: 0 },
-  cardTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  cardTitle: { fontSize: 14, fontWeight: '500', color: colors.text },
   cardSub: { fontSize: 12, fontWeight: '500', color: 'rgba(255,255,255,0.72)' },
   cardStatus: { fontSize: 11.5, fontWeight: '500', color: colors.muted, fontVariant: ['tabular-nums'] },
   progTrack: {

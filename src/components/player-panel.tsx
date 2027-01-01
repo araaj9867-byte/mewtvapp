@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ComponentProps, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Easing, FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isGenericName } from '@/lib/episode-meta';
 import type { EpisodeItem, SeasonItem } from '@/lib/types';
 import { colors, radius } from '@/theme';
+import { NATIVE } from './fade';
 import { Icon } from './icon';
 
 export type IconPair = [ComponentProps<typeof Icon>['ios'], ComponentProps<typeof Icon>['md']];
@@ -14,18 +15,28 @@ const hair = StyleSheet.hairlineWidth;
 /**
  * Everything the player opens on top of the video: a full-height drawer on the
  * right when the phone is sideways, a bottom sheet when it is upright.
- * Tapping the video closes it.
+ * Tapping the video closes it. It slides out first: `onClose` comes when it is
+ * gone. Set `open` to false to close it from outside.
  */
-export function PlayerPanel({ title, onBack, onClose, scroll = true, children }: { title: string; onBack?: () => void; onClose: () => void; scroll?: boolean; children: ReactNode }) {
+export function PlayerPanel({ title, open = true, onBack, onClose, scroll = true, children }: { title: string; open?: boolean; onBack?: () => void; onClose: () => void; scroll?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const [box, setBox] = useState({ w: win.width, h: win.height });
   const [anim] = useState(() => new Animated.Value(0));
   const side = box.w > box.h;
 
+  const [leaving, setLeaving] = useState(false);
+  const shown = open && !leaving;
+  const leave = () => setLeaving(true);
+  const gone = useEffectEvent(onClose);
+
   useEffect(() => {
-    Animated.timing(anim, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [anim]);
+    const move = Animated.timing(anim, { toValue: shown ? 1 : 0, duration: shown ? 240 : 150, easing: shown ? Easing.out(Easing.cubic) : Easing.in(Easing.quad), useNativeDriver: NATIVE });
+    move.start(({ finished }) => {
+      if (finished && !shown) gone();
+    });
+    return () => move.stop();
+  }, [anim, shown]);
 
   const shape = side
     ? { top: 0, bottom: 0, right: 0, width: Math.min(box.w - 56, Math.max(300, Math.min(380, box.w * 0.46)) + insets.right), paddingRight: insets.right, paddingTop: insets.top, borderTopLeftRadius: 18, borderBottomLeftRadius: 18 }
@@ -34,8 +45,10 @@ export function PlayerPanel({ title, onBack, onClose, scroll = true, children }:
   const pad = { paddingBottom: insets.bottom + 16 };
 
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      <Pressable style={[StyleSheet.absoluteFill, s.scrim]} onPress={onClose} accessibilityLabel="Close panel" />
+    <View pointerEvents={shown ? 'auto' : 'none'} style={StyleSheet.absoluteFill} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: anim }]}>
+        <Pressable style={[StyleSheet.absoluteFill, s.scrim]} onPress={leave} accessibilityLabel="Close panel" />
+      </Animated.View>
       <Animated.View style={[s.panel, shape, { opacity: anim, transform: side ? [{ translateX: from }] : [{ translateY: from }] }]}>
         <View style={s.head}>
           {!!onBack && (
@@ -46,20 +59,31 @@ export function PlayerPanel({ title, onBack, onClose, scroll = true, children }:
           <Text style={[s.title, !onBack && { marginLeft: 12 }]} numberOfLines={1} accessibilityRole="header">
             {title}
           </Text>
-          <Pressable onPress={onClose} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Close">
+          <Pressable onPress={leave} style={s.headBtn} accessibilityRole="button" accessibilityLabel="Close">
             <Icon ios="xmark" md="close" size={20} />
           </Pressable>
         </View>
-        {scroll ? (
-          <ScrollView contentContainerStyle={[s.content, pad]} showsVerticalScrollIndicator={false}>
-            {children}
-          </ScrollView>
-        ) : (
-          children
-        )}
+        <PanelPage key={title}>
+          {scroll ? (
+            <ScrollView contentContainerStyle={[s.content, pad]} showsVerticalScrollIndicator={false}>
+              {children}
+            </ScrollView>
+          ) : (
+            children
+          )}
+        </PanelPage>
       </Animated.View>
     </View>
   );
+}
+
+/** Going from one page to the next, only the content changes; the panel stays where it is. */
+function PanelPage({ children }: { children: ReactNode }) {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }).start();
+  }, [v]);
+  return <Animated.View style={[s.page, { opacity: v, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}>{children}</Animated.View>;
 }
 
 export function PanelGroup({ title, children }: { title?: string; children: ReactNode }) {
@@ -215,7 +239,8 @@ const s = StyleSheet.create({
   panel: { position: 'absolute', overflow: 'hidden', backgroundColor: 'rgba(12,12,14,0.97)' },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 },
   headBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: colors.text },
+  title: { flex: 1, fontSize: 17, fontWeight: '500', letterSpacing: -0.3, color: colors.text },
+  page: { flexGrow: 1, flexShrink: 1, minHeight: 0 },
   content: { paddingHorizontal: 12, gap: 14 },
   groupTitle: { fontSize: 13, fontWeight: '700', color: colors.muted, paddingLeft: 4 },
   group: { borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.card },

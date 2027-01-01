@@ -2,12 +2,12 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
 import { PillButton, ToggleChip } from '@/components/buttons';
 import { LandscapeCard, PosterCard } from '@/components/cards';
 import { posterGrid } from '@/components/endless-feed';
 import { EmptyState, ErrorState, Skeleton } from '@/components/states';
+import { usePageBottom } from '@/lib/insets';
 import { THEME_SORTS, type Theme, type ThemeSort } from '@/lib/feed';
 import { fetchTheme, findTheme } from '@/lib/themes';
 import { colors, layout } from '@/theme';
@@ -27,7 +27,7 @@ export default function BrowseScreen() {
 }
 
 function ThemeList({ theme }: { theme: Theme }) {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const { width } = useWindowDimensions();
   const { cols, cardW } = posterGrid(width);
   const hdr = useCollapsibleHeader(44);
@@ -71,7 +71,7 @@ function ThemeList({ theme }: { theme: Theme }) {
           keyExtractor={(m) => m.id}
           renderItem={({ item }) => <PosterCard item={item} width={cardW} lines={1} sameType />}
           columnWrapperStyle={{ gap: layout.grid }}
-          contentContainerStyle={{ paddingHorizontal: layout.gutter, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 24, gap: 16 }}
+          contentContainerStyle={{ paddingHorizontal: layout.gutter, paddingTop: hdr.height + 8, paddingBottom: pageBottom + 24, gap: 16 }}
           ListHeaderComponent={lead ? <LandscapeCard item={lead} width={width - layout.gutter * 2} sameType /> : undefined}
           ListEmptyComponent={lead ? undefined : <EmptyState icon={['film.stack', 'video_library']} title="Nothing here right now" body="Try another order, or come back later." />}
           onEndReached={() => {

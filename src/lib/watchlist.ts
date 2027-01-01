@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { HistoryEntry } from './history';
 import { getAppMode, type AppMode } from './mode';
 import { queueChange } from './outbox';
@@ -40,7 +41,8 @@ export const useWatchlist = store.use;
 const same = (side: AppMode, id: string) => (i: LibraryItem) => i.id === id && i.side === side;
 
 export function useInWatchlist(id: string, side: AppMode) {
-  return store.use().some(same(side, id));
+  const get = () => store.get().some(same(side, id));
+  return useSyncExternalStore(store.subscribe, get, get);
 }
 
 export function toggleWatchlist(m: MediaItem, side: AppMode = getAppMode()) {

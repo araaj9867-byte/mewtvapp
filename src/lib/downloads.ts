@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { api } from './api';
@@ -368,8 +369,8 @@ export function useDownloads() {
 }
 
 export function useDownloadItem(id: string): DownloadItem | undefined {
-  const list = store.use();
-  return list.find((d) => d.id === id);
+  const get = () => store.get().find((d) => d.id === id);
+  return useSyncExternalStore(store.subscribe, get, get);
 }
 
 export function getCompletedDownload(mediaId: string, seasonNum = 1, episodeNum = 1): DownloadItem | undefined {

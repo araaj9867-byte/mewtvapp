@@ -269,7 +269,7 @@ export function AboutSection({ media, isTv }: { media: MediaDetail; isTv: boolea
       {!!media.genres?.length && (
         <View style={s.wrapRow}>
           {media.genres.map((g) => (
-            <Pressable key={g} onPress={() => router.push({ pathname: '/explore', params: { q: g } })} style={s.genre} accessibilityRole="button">
+            <Pressable key={g} onPress={() => router.push({ pathname: '/search', params: { q: g } })} style={s.genre} accessibilityRole="button">
               <Text style={s.genreText}>{g}</Text>
             </Pressable>
           ))}
@@ -288,19 +288,19 @@ const s = StyleSheet.create({
 
   source: { gap: 12 },
   watching: { fontSize: 15, fontWeight: '600', color: colors.text },
-  watchingEp: { fontWeight: '700', textDecorationLine: 'underline' },
+  watchingEp: { fontWeight: '500', textDecorationLine: 'underline' },
   hint: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.8, color: '#71717a' },
   sourceRow: { alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   subdub: { flexDirection: 'row', height: 34, padding: 3, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.12)' },
   subdubBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 7 },
   subdubOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
-  subdubText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.4, color: colors.muted },
+  subdubText: { fontSize: 12, fontWeight: '500', letterSpacing: 0.4, color: colors.muted },
   server: { height: 34, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.03)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.12)' },
   serverOn: { backgroundColor: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.4)' },
-  serverText: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.6, color: '#a1a1aa' },
+  serverText: { fontSize: 11.5, fontWeight: '500', letterSpacing: 0.6, color: '#a1a1aa' },
 
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  h2: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, color: colors.text },
+  h2: { fontSize: 20, fontWeight: '400', letterSpacing: -0.3, color: colors.text },
   muted: { fontSize: 13, color: colors.muted },
   link: { fontSize: 13, fontWeight: '600', color: colors.text, textDecorationLine: 'underline' },
   body: { fontSize: 14, lineHeight: 21, color: '#d4d4d8' },
@@ -312,7 +312,7 @@ const s = StyleSheet.create({
   chip: { height: 32, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.12)' },
   chipOn: { backgroundColor: colors.text, borderColor: colors.text },
   chipText: { fontSize: 12.5, fontWeight: '500', color: '#d4d4d8' },
-  chipTextOn: { color: '#000', fontWeight: '700' },
+  chipTextOn: { color: '#000', fontWeight: '500' },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 12, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: hair, borderColor: 'rgba(255,255,255,0.1)' },
   searchInput: { flex: 1, height: '100%', fontSize: 14, color: colors.text },
   skeletonRow: { height: 96, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.05)' },

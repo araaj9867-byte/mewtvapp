@@ -8,6 +8,7 @@ import { enterSide } from "@/lib/side";
 import { colors, radius } from "@/theme";
 import { openWatch } from "./hero";
 import { Icon } from "./icon";
+import { Tap } from "./tap";
 
 export function ago(ts: number) {
   const min = Math.floor((Date.now() - ts) / 60_000);
@@ -109,9 +110,9 @@ export function ContinueCard({ entry }: { entry: HistoryEntry }) {
   const where = isMovie ? "Movie" : `S${entry.season} · E${entry.episode}`;
   const progress = entry.totalEpisodes ? Math.min(1, entry.episode / entry.totalEpisodes) : 0;
   return (
-    <Pressable
+    <Tap
       onPress={() => resume(entry)}
-      style={({ pressed }) => [{ width: 200 }, pressed && { opacity: 0.85 }]}
+      style={{ width: 200 }}
       accessibilityRole="button"
       accessibilityLabel={`Resume ${entry.title}, ${where}`}
     >
@@ -130,7 +131,7 @@ export function ContinueCard({ entry }: { entry: HistoryEntry }) {
         {entry.title}
       </Text>
       <Text style={[s.ep, { marginTop: 2 }]}>{where}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -176,13 +177,13 @@ const s = StyleSheet.create({
   fill: { height: 3, backgroundColor: colors.text },
   title: {
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "500",
     color: colors.text,
     lineHeight: 18,
   },
   ep: {
     fontSize: 11.5,
-    fontWeight: "700",
+    fontWeight: "500",
     fontVariant: ["tabular-nums"],
     color: colors.textDim,
   },

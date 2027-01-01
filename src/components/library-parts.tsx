@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useDeviceBottom } from '@/lib/insets';
 import { colors, radius } from '@/theme';
 import { Icon } from './icon';
 
@@ -18,8 +18,8 @@ export const STATUS_LABEL: Record<string, string> = {
   anime: 'Anime',
 };
 
-/** Text tabs with a line under the open one. They scroll sideways when they don't all fit. */
-export function UnderlineTabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+/** Text tabs with a line under the open one. They scroll sideways when they don't all fit. `together`: a few tabs side by side instead of spread out. */
+export function UnderlineTabs<T extends string>({ tabs, value, onChange, together }: { tabs: { key: T; label: string }[]; value: T; onChange: (v: T) => void; together?: boolean }) {
   const { width } = useWindowDimensions();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [places, setPlaces] = useState<Partial<Record<T, number>>>({});
@@ -28,7 +28,7 @@ export function UnderlineTabs<T extends string>({ tabs, value, onChange }: { tab
     if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - width / 3), animated: true });
   }, [x, width]);
   return (
-    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={s.tabs} contentContainerStyle={s.tabsIn} accessibilityRole="tablist">
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={s.tabs} contentContainerStyle={[s.tabsIn, together && { justifyContent: 'flex-start', gap: 28 }]} accessibilityRole="tablist">
       {tabs.map((t) => {
         const on = t.key === value;
         return (
@@ -41,7 +41,7 @@ export function UnderlineTabs<T extends string>({ tabs, value, onChange }: { tab
             }}
             style={s.tab}
             accessibilityRole="tab"
-            accessibilityState={{ selected: on }}>
+            aria-selected={on}>
             <Text style={[s.tabText, on && s.tabOn]}>{t.label}</Text>
             <View style={[s.underline, on && s.underlineOn]} />
           </Pressable>
@@ -107,11 +107,11 @@ export function StatusSheet<T extends string>({
   onRemove: () => void;
   onClose: () => void;
 }) {
-  const insets = useSafeAreaInsets();
+  const deviceBottom = useDeviceBottom();
   return (
     <Modal visible={!!title} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[s.sheet, { paddingBottom: deviceBottom + 12 }]}>
         <View style={s.grabber} />
         <Text style={s.sheetTitle} numberOfLines={1}>
           {title}
@@ -162,12 +162,12 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 28 },
   barCount: { flexShrink: 1, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   barAction: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 },
-  barActionText: { fontSize: 13, fontWeight: '700', color: colors.textDim },
+  barActionText: { fontSize: 13, fontWeight: '500', color: colors.textDim },
   chips: { gap: 8, paddingHorizontal: 16 },
   chip: { height: 32, paddingHorizontal: 13, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: hair, borderColor: colors.border },
   chipOn: { backgroundColor: colors.text, borderColor: colors.text },
   chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
-  chipTextOn: { color: '#000', fontWeight: '700' },
+  chipTextOn: { color: '#000', fontWeight: '500' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     position: 'absolute',
@@ -183,11 +183,11 @@ const s = StyleSheet.create({
     borderColor: colors.border,
   },
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', marginBottom: 12 },
-  sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.text, paddingHorizontal: 12, marginBottom: 6 },
+  sheetTitle: { fontSize: 16, fontWeight: '400', color: colors.text, paddingHorizontal: 12, marginBottom: 6 },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 50, paddingHorizontal: 12, borderRadius: 10 },
   counter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingHorizontal: 12, marginBottom: 4, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   step: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
-  stepText: { minWidth: 56, textAlign: 'center', fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
+  stepText: { minWidth: 56, textAlign: 'center', fontSize: 15, fontWeight: '500', color: colors.text, fontVariant: ['tabular-nums'] },
   optionText: { fontSize: 15, fontWeight: '600', color: colors.text },
 });

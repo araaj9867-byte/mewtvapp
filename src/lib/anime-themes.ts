@@ -46,6 +46,17 @@ const MORE: Theme[] = [
   al('ova', 'OVAs and specials', { format_in: ['OVA', 'SPECIAL'] }),
   al('ona', 'Made for streaming', { format: 'ONA' }),
 ];
+/** Only on the Browse tab and as pages of their own. */
+const BROWSE_ONLY: Theme[] = [
+  al('adventure', 'Adventure', genre('Adventure'), { label: 'Adventure' }),
+  al('drama', 'Drama', genre('Drama'), { label: 'Drama' }),
+  al('supernatural', 'Supernatural', genre('Supernatural'), { label: 'Supernatural' }),
+  al('thriller', 'Thrillers', genre('Thriller'), { label: 'Thriller' }),
+  al('tv', 'Anime series', { format: 'TV' }, { label: 'TV series' }),
+  al('school', 'School life', tag('School')),
+  al('2010s', 'Hits of the 2010s', { startDate_greater: 20100000, startDate_lesser: 20200000 }),
+  al('80s', 'Hits of the 80s', { startDate_greater: 19800000, startDate_lesser: 19900000 }),
+];
 const ALL = al('all', 'All anime', {});
 const SERVER_ROWS: Record<string, string> = { classics: 'top', films: 'films', ona: 'ona', ova: 'ova' };
 
@@ -58,7 +69,7 @@ export function serverSections(rows: HomeData['rows']): Section[] {
   });
 }
 
-export const ANIME_THEMES = [...ANIME, ...MORE, ALL];
+export const ANIME_THEMES = [...ANIME, ...MORE, ...BROWSE_ONLY, ALL];
 export const ANIME_CHIPS = ANIME.filter((t) => t.label);
 
 const SORT: Record<ThemeSort, string> = { popular: 'POPULARITY_DESC', rating: 'SCORE_DESC', new: 'START_DATE_DESC' };

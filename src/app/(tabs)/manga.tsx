@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Animated, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlCard } from '@/components/al-cards';
 import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
 import { SectionHeading } from '@/components/bits';
 import { ToggleChip } from '@/components/buttons';
 import { SeriesView } from '@/components/series-view';
 import { EmptyState, ErrorState, Skeleton } from '@/components/states';
+import { usePageBottom } from '@/lib/insets';
 import { mangaHome } from '@/lib/anilist';
 import { useAppMode } from '@/lib/mode';
 import { colors } from '@/theme';
@@ -30,7 +30,7 @@ export default function SeriesOrMangaScreen() {
 }
 
 function MangaView() {
-  const insets = useSafeAreaInsets();
+  const pageBottom = usePageBottom();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<MangaKey>('trending');
   const hdr = useCollapsibleHeader(CHIPS_H);
@@ -65,7 +65,7 @@ function MangaView() {
           numColumns={cols}
           keyExtractor={(item) => String(item.id)}
           columnWrapperStyle={items.length ? { gap: 10 } : undefined}
-          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 16 }}
+          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: pageBottom + 24, gap: 16 }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.text} />}
           ListHeaderComponent={<SectionHeading flush title="Manga & Manhwa" subtitle="Read trending manga from AniList" />}
           ListEmptyComponent={<EmptyState icon={['book', 'menu_book']} title="No manga here right now" body="Pull down to refresh, or try another tab." />}

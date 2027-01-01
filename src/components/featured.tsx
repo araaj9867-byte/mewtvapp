@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { colors, layout, radius, type } from '@/theme';
 import { detailKey } from '@/lib/api';
 import { useAppMode } from '@/lib/mode';
@@ -12,6 +12,7 @@ import { MetaLine } from './bits';
 import { openDetail } from './cards';
 import { openWatch } from './hero';
 import { Icon } from './icon';
+import { Tap } from './tap';
 
 /** Swipe through big panels, one at a time. */
 export function FeaturedRow({ items }: { items: MediaItem[] }) {
@@ -48,10 +49,10 @@ export function FeaturedPanel({ item, width }: { item: MediaItem; width: number 
   return (
     <View style={[s.panel, { width }]}>
       {/* Whole panel opens the detail page; the Watch button sits on top as a sibling (no nested buttons). */}
-      <Pressable onPress={() => openDetail(item)} style={({ pressed }) => [StyleSheet.absoluteFill, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={item.title}>
-        <Image source={art ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+      <Tap onPress={() => openDetail(item)} scale={1} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={item.title}>
+        <Image source={art ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" />
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'transparent', 'rgba(0,0,0,0.85)', '#000']} locations={[0, 0.25, 0.62, 1]} style={StyleSheet.absoluteFill} />
-      </Pressable>
+      </Tap>
       <View style={s.body} pointerEvents="box-none">
         <View style={s.headRow} pointerEvents="none">
           {!!item.posterUrl && <Image source={item.posterUrl} style={s.poster} contentFit="cover" />}
@@ -71,10 +72,10 @@ export function FeaturedPanel({ item, width }: { item: MediaItem; width: number 
             {item.overview}
           </Text>
         )}
-        <Pressable onPress={() => openWatch(detailKey(item), 1, 1, item.id)} style={({ pressed }) => [s.watch, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Watch ${item.title}`}>
+        <Tap onPress={() => openWatch(detailKey(item), 1, 1, item.id)} style={s.watch} accessibilityRole="button" accessibilityLabel={`Watch ${item.title}`}>
           <Icon ios="play.fill" md="play_arrow" size={16} color="#000" />
           <Text style={s.watchText}>Watch now</Text>
-        </Pressable>
+        </Tap>
       </View>
     </View>
   );
@@ -86,8 +87,8 @@ const s = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   poster: { width: 70, height: 105, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
   logo: { height: 52, width: '90%' },
-  title: { ...type.h2, fontSize: 21, fontWeight: '900', lineHeight: 24 },
+  title: { ...type.h2, fontSize: 21, fontWeight: '600', lineHeight: 24 },
   overview: { ...type.body, fontSize: 13, lineHeight: 19 },
   watch: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.text, borderRadius: radius.pill, paddingHorizontal: 16, height: 38 },
-  watchText: { color: '#000', fontWeight: '800', fontSize: 13.5 },
+  watchText: { color: '#000', fontWeight: '600', fontSize: 13.5 },
 });

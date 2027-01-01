@@ -64,12 +64,40 @@ const MOVIES: Theme[] = [
   film('80s', 'Films of the 80s', { 'primary_release_date.gte': '1980-01-01', 'primary_release_date.lte': '1989-12-31', 'vote_count.gte': 500 }),
 ];
 
+const years = (kind: 'primary_release_date' | 'first_air_date', from: number) => ({ [`${kind}.gte`]: `${from}-01-01`, [`${kind}.lte`]: `${from + 9}-12-31` });
+/** Only on the Browse tab and as pages of their own; Home and Series don't mix these in. */
+const BROWSE_ONLY: Theme[] = [
+  film('crime', 'Crime films', { with_genres: 80, without_genres: 16, 'vote_count.gte': 300 }, { label: 'Crime' }),
+  film('drama', 'Dramas', { with_genres: 18, without_genres: 16, 'vote_count.gte': 300 }, { label: 'Drama' }),
+  film('mystery', 'Mystery films', { with_genres: 9648, without_genres: 16, 'vote_count.gte': 200 }, { label: 'Mystery' }),
+  film('fantasy', 'Fantasy films', { with_genres: 14, without_genres: 16, 'vote_count.gte': 300 }, { label: 'Fantasy' }),
+  film('adventure', 'Adventure films', { with_genres: 12, without_genres: 16, 'vote_count.gte': 300 }, { label: 'Adventure' }),
+  film('family', 'For the whole family', { with_genres: 10751, 'vote_count.gte': 300 }, { label: 'Family' }),
+  film('war', 'War films', { with_genres: 10752, 'vote_count.gte': 200 }, { label: 'War' }),
+  film('history', 'Historical films', { with_genres: 36, without_genres: 99, 'vote_count.gte': 200 }, { label: 'History' }),
+  film('docs', 'Documentaries', { with_genres: 99, 'vote_count.gte': 50 }, { label: 'Documentary' }),
+  film('disney', 'Disney Animation', { with_companies: 6125, 'vote_count.gte': 100 }),
+  film('dreamworks', 'DreamWorks', { with_companies: 521, 'vote_count.gte': 100 }),
+  film('dc', 'DC', { with_companies: '9993|128064|184898', 'vote_count.gte': 100 }),
+  film('yrf', 'Yash Raj Films', { with_companies: 1569, 'vote_count.gte': 15 }),
+  film('punjabi', 'Punjabi films', { with_original_language: 'pa', 'vote_count.gte': 3 }, { label: 'Punjabi' }),
+  film('spanish', 'Spanish-language films', { with_original_language: 'es', 'vote_count.gte': 150 }, { label: 'Spanish' }),
+  film('french', 'French films', { with_original_language: 'fr', 'vote_count.gte': 150 }, { label: 'French' }),
+  film('2000s', 'Films of the 2000s', { ...years('primary_release_date', 2000), 'vote_count.gte': 1000 }),
+  film('2010s', 'Films of the 2010s', { ...years('primary_release_date', 2010), 'vote_count.gte': 1500 }),
+  tv('animation', 'Animated series', { with_genres: 16, with_original_language: 'en', 'vote_count.gte': 100 }, { label: 'Animation' }),
+  tv('japanese', 'Japanese dramas', { with_original_language: 'ja', without_genres: NO, 'vote_count.gte': 15 }, { label: 'Japanese' }),
+  tv('disney', 'Disney+ series', { with_networks: 2739, without_genres: NO, 'vote_count.gte': 50 }),
+  tv('2010s', 'Hits of the 2010s', { ...years('first_air_date', 2010), without_genres: `${NO},10762`, 'vote_count.gte': 400 }),
+  tv('80s', 'Hits of the 80s', { ...years('first_air_date', 1980), without_genres: `${NO},10762`, 'vote_count.gte': 40 }),
+];
+
 const AIRING = tv('airing', 'New episodes this week', { without_genres: NO, 'vote_count.gte': 10 });
 const ALL_SERIES = tv('all', 'All series', { without_genres: NO, 'vote_count.gte': 15 });
 const CINEMA = film('cinema', 'New releases', { 'vote_count.gte': 20 });
 const ALL_MOVIES = film('all', 'All movies', { 'vote_count.gte': 40 });
 
-export const TMDB_THEMES = [...SERIES, AIRING, ALL_SERIES, ...MOVIES, CINEMA, ALL_MOVIES];
+export const TMDB_THEMES = [...SERIES, AIRING, ALL_SERIES, ...MOVIES, CINEMA, ALL_MOVIES, ...BROWSE_ONLY];
 export const SERIES_CHIPS = SERIES.filter((t) => t.label);
 export const MOVIE_CHIPS = MOVIES.filter((t) => t.label);
 
