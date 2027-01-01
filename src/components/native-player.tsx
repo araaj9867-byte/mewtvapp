@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -89,6 +90,7 @@ export function NativePlayer({
   }, [player]);
 
   const [playing, setPlaying] = useState(true);
+  const [muted, setMuted] = useState(false);
   const [buffering, setBuffering] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -177,6 +179,13 @@ export function NativePlayer({
     setShowHud(true);
   };
 
+  const toggleMute = () => {
+    const next = !muted;
+    playerRef.current.muted = next;
+    setMuted(next);
+    setShowHud(true);
+  };
+
   const seekBy = (delta: number) => {
     const next = Math.max(0, Math.min(duration || 99999, currentTime + delta));
     playerRef.current.currentTime = next;
@@ -219,14 +228,25 @@ export function NativePlayer({
         </View>
       )}
 
-      {/* HUD Overlay (matches GoEmbed / Vid4K player) */}
+      {/* HUD Overlay (1:1 match to GoEmbed / Vid4K Player) */}
       {showHud && (
         <View pointerEvents="box-none" style={s.hud}>
-          {/* Top Bar */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0,0,0,0.68)', 'transparent']}
+            style={s.topGrad}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['transparent', 'rgba(0,0,0,0.82)']}
+            style={s.botGrad}
+          />
+
+          {/* Top Bar: Back + Title on left, Episodes button (TV only) on right */}
           <View style={s.topBar}>
             {onBack && (
-              <Pressable onPress={onBack} style={s.backBtn} hitSlop={10} accessibilityLabel="Go back">
-                <Icon ios="chevron.left" md="arrow_back" size={20} color="#fff" />
+              <Pressable onPress={onBack} style={s.iconBtn} hitSlop={10} accessibilityLabel="Go back">
+                <Icon ios="chevron.left" md="arrow_back" size={21} color="#fff" />
               </Pressable>
             )}
             <Text style={s.topTitle} numberOfLines={1}>
@@ -238,28 +258,12 @@ export function NativePlayer({
                 style={s.epPillBtn}
                 hitSlop={8}>
                 <Icon ios="list.bullet" md="playlist_play" size={16} color="#fff" />
-                <Text style={s.topBadgeTxt}>{`S${seasonNum} · E${episodeNum}`}</Text>
+                <Text style={s.epPillTxt}>{`S${seasonNum} · E${episodeNum}`}</Text>
               </Pressable>
             )}
-            <View style={s.topBadge}>
-              <Text style={s.topBadgeTxt}>{`${activeSource.language} · ${activeSource.quality}`}</Text>
-            </View>
           </View>
 
-          {/* Center Controls */}
-          <View style={s.centerControls}>
-            <Pressable onPress={() => seekBy(-10)} style={s.skipBtn} hitSlop={10}>
-              <Icon ios="gobackward.10" md="replay_10" size={26} color="#fff" />
-            </Pressable>
-            <Pressable onPress={togglePlay} style={s.playBtn} hitSlop={10}>
-              <Icon ios={playing ? 'pause.fill' : 'play.fill'} md={playing ? 'pause' : 'play_arrow'} size={34} color="#000" />
-            </Pressable>
-            <Pressable onPress={() => seekBy(10)} style={s.skipBtn} hitSlop={10}>
-              <Icon ios="goforward.10" md="forward_10" size={26} color="#fff" />
-            </Pressable>
-          </View>
-
-          {/* Bottom Bar + SeekBar */}
+          {/* Bottom Bar + SeekBar (matches Screenshot 2) */}
           <View style={s.bottomWrap}>
             <Pressable
               style={s.seekTouch}
@@ -279,13 +283,28 @@ export function NativePlayer({
             </Pressable>
 
             <View style={s.bottomRow}>
-              <Text style={s.clock}>
-                {formatClock(currentTime)} / {formatClock(duration)}
-              </Text>
+              <View style={s.leftBtns}>
+                <Pressable onPress={togglePlay} style={s.iconBtn} hitSlop={8}>
+                  <Icon ios={playing ? 'pause.fill' : 'play.fill'} md={playing ? 'pause' : 'play_arrow'} size={22} color="#fff" />
+                </Pressable>
+                <Pressable onPress={() => seekBy(-10)} style={s.iconBtn} hitSlop={8}>
+                  <Icon ios="gobackward.10" md="replay_10" size={20} color="#fff" />
+                </Pressable>
+                <Pressable onPress={() => seekBy(10)} style={s.iconBtn} hitSlop={8}>
+                  <Icon ios="goforward.10" md="forward_10" size={20} color="#fff" />
+                </Pressable>
+                <Pressable onPress={toggleMute} style={s.iconBtn} hitSlop={8}>
+                  <Icon ios={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} md={muted ? 'volume_off' : 'volume_up'} size={20} color="#fff" />
+                </Pressable>
+                <Text style={s.clock}>
+                  {formatClock(currentTime)} / {formatClock(duration)}
+                </Text>
+              </View>
+
               <View style={s.bottomBtns}>
                 {captions.length > 0 && (
                   <Pressable onPress={() => setMenu(menu === 'subtitles' ? null : 'subtitles')} style={s.iconBtn} hitSlop={8}>
-                    <Icon ios="captions.bubble" md="closed_caption" size={20} color={activeSubLabel ? '#fff' : 'rgba(255,255,255,0.7)'} />
+                    <Icon ios="captions.bubble" md="closed_caption" size={20} color={activeSubLabel ? '#fff' : 'rgba(255,255,255,0.85)'} />
                   </Pressable>
                 )}
                 <Pressable onPress={() => setMenu(menu === 'download' ? null : 'download')} style={s.iconBtn} hitSlop={8}>
@@ -293,6 +312,9 @@ export function NativePlayer({
                 </Pressable>
                 <Pressable onPress={() => setMenu(menu ? null : 'main')} style={s.iconBtn} hitSlop={8}>
                   <Icon ios="slider.horizontal.3" md="tune" size={20} color="#fff" />
+                </Pressable>
+                <Pressable onPress={() => videoRef.current?.startPictureInPicture().catch(() => {})} style={s.iconBtn} hitSlop={8}>
+                  <Icon ios="pip.enter" md="picture_in_picture_alt" size={19} color="#fff" />
                 </Pressable>
                 <Pressable onPress={() => videoRef.current?.enterFullscreen()} style={s.iconBtn} hitSlop={8}>
                   <Icon ios="arrow.up.left.and.arrow.down.right" md="fullscreen" size={21} color="#fff" />
@@ -496,19 +518,13 @@ const s = StyleSheet.create({
   centerSpin: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   hud: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.38)',
     justifyContent: 'space-between',
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  backBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  topGrad: { position: 'absolute', top: 0, left: 0, right: 0, height: 84 },
+  botGrad: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 110 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   epPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -516,45 +532,28 @@ const s = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.24)',
-  },
-  topTitle: { flex: 1, fontSize: 13.5, fontWeight: '800', color: '#fff' },
-  topBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
     backgroundColor: 'rgba(0,0,0,0.65)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: 'rgba(255,255,255,0.2)',
   },
-  topBadgeTxt: { fontSize: 10.5, fontWeight: '700', color: 'rgba(255,255,255,0.85)' },
-  centerControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 34 },
-  skipBtn: { padding: 8 },
-  playBtn: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  epPillTxt: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  topTitle: { flex: 1, fontSize: 14, fontWeight: '700', color: '#fff' },
   bottomWrap: { gap: 6 },
   seekTouch: { height: 20, justifyContent: 'center', position: 'relative' },
-  seekTrack: { height: 3.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden' },
+  seekTrack: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden' },
   seekFill: { height: '100%', backgroundColor: '#fff' },
   seekKnob: {
     position: 'absolute',
-    width: 12,
-    height: 12,
+    width: 11,
+    height: 11,
     borderRadius: 6,
     backgroundColor: '#fff',
-    marginLeft: -6,
+    marginLeft: -5.5,
   },
   bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  clock: { fontSize: 12, fontWeight: '700', color: '#fff' },
-  bottomBtns: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  leftBtns: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  clock: { fontSize: 12.5, fontWeight: '600', color: 'rgba(255,255,255,0.9)', marginLeft: 2 },
+  bottomBtns: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   iconBtn: { padding: 2 },
   subWrap: {
     position: 'absolute',
