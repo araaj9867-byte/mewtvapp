@@ -1,23 +1,19 @@
-import { Alert, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { confirmAction } from '@/lib/confirm';
 import { clearHistory, useHistory } from '@/lib/history';
 import { colors } from '@/theme';
 import { AppHeader } from '@/components/app-header';
 import { ContinueRow } from '@/components/continue-row';
-import { LibraryEmpty } from '@/components/library-parts';
+import { EmptyState } from '@/components/states';
 
 /** Everything you started watching on this phone, newest first. */
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
   const history = useHistory();
 
-  const confirmClear = () => {
-    if (Platform.OS === 'web') return clearHistory();
-    Alert.alert('Clear watch history?', 'Continue Watching will be empty on this phone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear', style: 'destructive', onPress: clearHistory },
-    ]);
-  };
+  const confirmClear = () => confirmAction('Clear watch history?', 'Continue Watching will be empty on this phone.', 'Clear', clearHistory);
 
   return (
     <View style={s.root}>
@@ -38,7 +34,15 @@ export default function HistoryScreen() {
             </View>
           ) : undefined
         }
-        ListEmptyComponent={<LibraryEmpty title="Nothing watched yet" body="Episodes you play show up here so you can pick up where you left off." />}
+        ListEmptyComponent={
+          <EmptyState
+            icon={['clock.arrow.circlepath', 'history']}
+            title="Nothing watched yet"
+            body="Episodes you play show up here so you can pick up where you left off."
+            action="Find something to watch"
+            onAction={() => router.navigate('/explore')}
+          />
+        }
         renderItem={({ item }) => <ContinueRow entry={item} />}
       />
     </View>

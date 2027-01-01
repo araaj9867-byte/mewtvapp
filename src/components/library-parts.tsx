@@ -33,20 +33,32 @@ export function UnderlineTabs<T extends string>({ tabs, value, onChange }: { tab
   );
 }
 
-/** Big tappable row: leading art, title, one-line subtitle, chevron. */
-export function ShortcutCard({ lead, title, subtitle, onPress, trailing }: { lead: ReactNode; title: string; subtitle: string; onPress?: () => void; trailing?: ReactNode }) {
+/** Half-width shortcut: icon, name, one line of status. Two of them share a row. */
+export function ShortcutTile({ icon, title, subtitle, onPress }: { icon: ReactNode; title: string; subtitle: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`}>
-      <View style={s.lead}>{lead}</View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={s.cardTitle} numberOfLines={1}>
+    <Pressable onPress={onPress} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`}>
+      {icon}
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Text style={s.tileTitle} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={s.cardSub} numberOfLines={2}>
+        <Text style={s.tileSub} numberOfLines={1}>
           {subtitle}
         </Text>
       </View>
-      {trailing ?? <Icon ios="chevron.right" md="chevron_right" size={20} color={colors.text} />}
+    </Pressable>
+  );
+}
+
+/** One quiet line with leading art and a chevron. */
+export function LinkRow({ lead, title, onPress }: { lead: ReactNode; title: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.link, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={title}>
+      {lead}
+      <Text style={s.linkText} numberOfLines={1}>
+        {title}
+      </Text>
+      <Icon ios="chevron.right" md="chevron_right" size={18} color={colors.muted} />
     </Pressable>
   );
 }
@@ -108,17 +120,6 @@ export function StatusSheet<T extends string>({
   );
 }
 
-/** "Your library is empty" placeholder. */
-export function LibraryEmpty({ title, body }: { title: string; body: string }) {
-  return (
-    <View style={s.empty}>
-      <Icon ios="books.vertical" md="collections_bookmark" size={52} color="rgba(255,255,255,0.28)" />
-      <Text style={s.emptyTitle}>{title}</Text>
-      <Text style={s.emptyBody}>{body}</Text>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: hair, borderBottomColor: colors.border },
   tab: { flex: 1, alignItems: 'center', paddingTop: 10 },
@@ -126,23 +127,22 @@ const s = StyleSheet.create({
   tabOn: { color: colors.text, fontWeight: '700' },
   underline: { height: 2.5, width: 48, borderRadius: 2, backgroundColor: 'transparent' },
   underlineOn: { backgroundColor: colors.text },
-  card: {
+  tile: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 74,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    gap: 10,
+    minHeight: 60,
+    paddingHorizontal: 12,
     borderRadius: radius.md,
     backgroundColor: colors.card,
-    borderWidth: hair,
-    borderColor: colors.border,
   },
-  lead: { minWidth: 26, alignItems: 'center' },
-  cardTitle: { fontSize: 15.5, fontWeight: '700', color: colors.text },
-  cardSub: { fontSize: 12.5, color: colors.muted },
+  tileTitle: { fontSize: 14.5, fontWeight: '700', color: colors.text },
+  tileSub: { fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  linkText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textDim },
   chips: { gap: 8, paddingHorizontal: 16 },
-  chip: { height: 32, paddingHorizontal: 13, borderRadius: 8, justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong },
+  chip: { height: 32, paddingHorizontal: 13, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: hair, borderColor: colors.border },
   chipOn: { backgroundColor: colors.text, borderColor: colors.text },
   chipText: { fontSize: 13, fontWeight: '600', color: colors.text },
   chipTextOn: { color: '#000', fontWeight: '700' },
@@ -164,7 +164,4 @@ const s = StyleSheet.create({
   sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.text, paddingHorizontal: 12, marginBottom: 6 },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 50, paddingHorizontal: 12, borderRadius: 10 },
   optionText: { fontSize: 15, fontWeight: '600', color: colors.text },
-  empty: { alignItems: 'center', paddingTop: 90, paddingHorizontal: 32, gap: 10 },
-  emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 6 },
-  emptyBody: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center' },
 });

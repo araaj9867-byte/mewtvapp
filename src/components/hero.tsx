@@ -14,10 +14,10 @@ export function openWatch(slug: string, ep = 1, season = 1, fallbackId?: string)
   router.push({ pathname: '/watch/[id]', params: { id: slug, ep: String(ep), season: String(season), ...(fallbackId ? { fid: fallbackId } : {}) } });
 }
 
-/** Full-bleed paging hero with logo / title, meta, two actions and dots. */
-export function Hero({ slides }: { slides: HeroSlide[] }) {
+/** Full-bleed paging hero with logo / title, meta, two actions and dots. `compact`: lower, so the next section shows. */
+export function Hero({ slides, compact }: { slides: HeroSlide[]; compact?: boolean }) {
   const { width, height } = useWindowDimensions();
-  const h = Math.round(Math.min(Math.max(height * 0.66, 460), 640));
+  const h = compact ? Math.round(Math.min(Math.max(height * 0.52, 400), 500)) : Math.round(Math.min(Math.max(height * 0.66, 460), 640));
   const list = useRef<FlatList<HeroSlide>>(null);
   const [index, setIndex] = useState(0);
   const dragging = useRef(false);
@@ -32,6 +32,15 @@ export function Hero({ slides }: { slides: HeroSlide[] }) {
     }, AUTOPLAY_MS);
     return () => clearInterval(t);
   }, [index, slides.length, width]);
+
+  // Have the next slide's art and logo ready, so it never slides in empty.
+  const next = slides.length > 1 ? slides[(index + 1) % slides.length] : undefined;
+  const nextArt = next?.backdropUrl ?? next?.posterUrl;
+  const nextLogo = next?.logoUrl;
+  useEffect(() => {
+    const urls = [nextArt, nextLogo].filter((u): u is string => !!u);
+    if (urls.length) void Image.prefetch(urls).catch(() => {});
+  }, [nextArt, nextLogo]);
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     dragging.current = false;
@@ -71,8 +80,8 @@ function Slide({ slide, width, height }: { slide: HeroSlide; width: number; heig
   const slug = slide.slug || slide.id;
   const meta = [slide.releaseYear, slide.contentType === 'movie' ? 'Movie' : 'TV Series', slide.duration, slide.ageRating].filter(Boolean);
   return (
-    <View style={{ width, height }}>
-      <Image source={slide.backdropUrl ?? slide.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" />
+    <View style={{ width, height, backgroundColor: colors.surface }}>
+      <Image source={slide.backdropUrl ?? slide.posterUrl ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" priority="high" transition={200} />
       <LinearGradient colors={['rgba(0,0,0,0.55)', 'transparent']} locations={[0, 0.3]} style={StyleSheet.absoluteFill} />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)', '#000']} locations={[0.35, 0.72, 1]} style={StyleSheet.absoluteFill} />
       <View style={s.content}>
@@ -89,12 +98,7 @@ function Slide({ slide, width, height }: { slide: HeroSlide; width: number; heig
               <Text style={s.ratingText}>★ {slide.rating.toFixed(1)}</Text>
             </View>
           )}
-          {meta.map((m, i) => (
-            <Text key={i} style={s.meta}>
-              {i > 0 || slide.rating ? '•  ' : ''}
-              {m}
-            </Text>
-          ))}
+          <Text style={s.meta}>{meta.join('  ·  ')}</Text>
         </View>
         {!!slide.genres?.length && <Text style={s.genres}>{slide.genres.slice(0, 3).join('  ·  ')}</Text>}
         {!!slide.overview && (
@@ -103,7 +107,7 @@ function Slide({ slide, width, height }: { slide: HeroSlide; width: number; heig
           </Text>
         )}
         <View style={s.actions}>
-          <PillButton label="Watch Now" icon={<Icon ios="play.fill" md="play_arrow" size={18} color="#000" />} onPress={() => openWatch(slug, 1, 1, slide.id)} style={{ flex: 1 }} />
+          <PillButton label="Watch now" icon={<Icon ios="play.fill" md="play_arrow" size={18} color="#000" />} onPress={() => openWatch(slug, 1, 1, slide.id)} style={{ flex: 1 }} />
           <PillButton
             label="Details"
             variant="glass"

@@ -55,9 +55,10 @@ type Collapse = ReturnType<typeof useCollapsibleHeader>;
 /**
  * App-wide solid header: MewTV logo + name on the left, random anime and
  * account buttons on the right. `children` render under the logo row
- * (search box, day picker…) and hide together with it.
+ * (search box, day picker…) and hide together with it. `plain` leaves the
+ * right side empty, e.g. on the account page itself.
  */
-export function AppHeader({ back, collapse, title, children }: { back?: boolean; collapse?: Collapse; title?: string; children?: ReactNode }) {
+export function AppHeader({ back, collapse, title, subtitle, plain, children }: { back?: boolean; collapse?: Collapse; title?: string; subtitle?: string; plain?: boolean; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 410;
@@ -66,9 +67,16 @@ export function AppHeader({ back, collapse, title, children }: { back?: boolean;
       <View style={[s.row, compact && s.rowCompact]}>
         {back && <SquareButton compact={compact} onPress={goBack} label="Go back" icon={<Icon ios="chevron.left" md="arrow_back" size={compact ? 18 : 20} />} />}
         {title ? (
-          <Text style={s.title} accessibilityRole="header" numberOfLines={1}>
-            {title}
-          </Text>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={[s.title, back && s.titleBack]} accessibilityRole="header" numberOfLines={1}>
+              {title}
+            </Text>
+            {!!subtitle && (
+              <Text style={s.subtitle} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            )}
+          </View>
         ) : (
           <Pressable onPress={() => router.navigate('/')} hitSlop={6} style={[s.brand, compact && s.brandCompact]} accessibilityRole="button" accessibilityLabel="MewTV home">
             <Image source={require('@/assets/images/splash-icon.png')} style={[s.logo, compact && s.logoCompact]} contentFit="contain" />
@@ -77,8 +85,8 @@ export function AppHeader({ back, collapse, title, children }: { back?: boolean;
         )}
         <View style={{ flex: 1, minWidth: 4 }} />
         {!back && !title && <ModeSwitch compact={compact} />}
-        {title ? <SquareButton compact={compact} onPress={() => router.push('/account')} label="Settings" icon={<Icon ios="gearshape.fill" md="settings" size={compact ? 17 : 19} />} /> : <RandomButton compact={compact} />}
-        <AccountButton compact={compact} />
+        {!title && !plain && <RandomButton compact={compact} />}
+        {!plain && <AccountButton compact={compact} />}
       </View>
       {children}
     </>
@@ -173,7 +181,9 @@ const s = StyleSheet.create({
   rowCompact: { gap: 6, paddingHorizontal: 12 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 4, flexShrink: 1 },
   brandCompact: { gap: 6 },
-  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colors.text, paddingVertical: 4, flexShrink: 1 },
+  title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colors.text, flexShrink: 1 },
+  titleBack: { fontSize: 19 },
+  subtitle: { marginTop: 1, fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
   logo: { width: 30, height: 30 },
   logoCompact: { width: 22, height: 22 },
   square: {

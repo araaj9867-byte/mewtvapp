@@ -7,15 +7,17 @@ import { ActivityIndicator, Animated, Easing, FlatList, Linking, Pressable, Styl
 import type { HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, formatLabel } from '@/lib/api';
+import { downloadIdFor, enqueueDownload, pauseDownload, resumeDownload, useDownloadItem } from '@/lib/downloads';
 import { useHistory } from '@/lib/history';
 import { useAppMode } from '@/lib/mode';
 import { getPreview, takeHero, type Hero, type Rect } from '@/lib/transition';
 import type { MediaDetail } from '@/lib/types';
 import { toggleWatchlist, useInWatchlist } from '@/lib/watchlist';
-import { colors } from '@/theme';
+import { colors, layout } from '@/theme';
 import { SectionHeading } from '@/components/bits';
-import { ContentCard } from '@/components/cards';
+import { PosterCard } from '@/components/cards';
 import { CastRow } from '@/components/cast';
+import { DownloadPickerSheet } from '@/components/download-picker';
 import { EpisodesViewer } from '@/components/episodes-viewer';
 import { openWatch } from '@/components/hero';
 import { Icon } from '@/components/icon';
@@ -57,6 +59,8 @@ export default function DetailScreen() {
   // The tapped card's data draws the top of the page instantly; full details replace it.
   const [preview] = useState(() => getPreview(slug));
   const media: MediaDetail | undefined = data?.media ?? preview;
+  const isMovieMedia = !!media && (media.contentType === 'movie' || media.format === 'MOVIE');
+  const movieDl = useDownloadItem(media && isMovieMedia ? downloadIdFor('movie', media.id) : '');
   const saved = useInWatchlist(media?.id ?? '');
   const resume = useHistory().find((h) => h.id === media?.id);
 
@@ -79,6 +83,7 @@ export default function DetailScreen() {
   const flying = !!hero;
 
   const [scrollY] = useState(() => new Animated.Value(0));
+  const [dlPickerOpen, setDlPickerOpen] = useState(false);
   const bannerH = Math.round(Math.min(Math.max(width * 0.62, 230), 360));
   const barOpacity = scrollY.interpolate({ inputRange: [bannerH - 110, bannerH - 50], outputRange: [0, 1], extrapolate: 'clamp' });
 
@@ -96,7 +101,7 @@ export default function DetailScreen() {
   const seasons = media.seasons ?? [];
   const eps = media.numberOfEpisodes || media.subEpisodes;
   const runtime = media.runtimeMinutes ? `${media.runtimeMinutes}m` : null;
-  const chips = [formatLabel(media), media.status ? (STATUS[media.status] ?? media.status) : null, seasonLabel(media), !isMovie && eps ? `${eps} eps` : null].filter(Boolean) as string[];
+  const facts = [formatLabel(media) === 'MOVIE' ? 'Movie' : formatLabel(media), media.status ? (STATUS[media.status] ?? media.status) : null, seasonLabel(media), !isMovie && eps ? `${eps} episodes` : null, runtime].filter(Boolean) as string[];
   const startEp = resume?.episode ?? 1;
   const startSeason = resume?.season ?? seasons[0]?.seasonNumber ?? 1;
   const airing = media.status === 'FINISHED' ? null : airTarget(media.nextAirTime);
@@ -132,50 +137,37 @@ export default function DetailScreen() {
               transition={flying ? 0 : 200}
             />
           </View>
-          <View style={{ flex: 1, gap: 10 }}>
-            <View style={s.chips}>
-              {chips.map((c) => (
-                <View key={c} style={s.chip}>
-                  <Text style={s.chipText}>{c}</Text>
-                </View>
-              ))}
-              {!!runtime && (
-                <View style={[s.chip, s.chipRow]}>
-                  <Icon ios="clock" md="schedule" size={13} color="#e5e7eb" />
-                  <Text style={s.chipText}>{runtime}</Text>
-                </View>
-              )}
-              {media.rating > 0 && (
-                <View style={[s.chip, s.chipRow]}>
-                  <Icon ios="star.fill" md="star" size={12} color="#e5e7eb" />
-                  <Text style={s.chipText}>{media.rating.toFixed(1)}</Text>
-                </View>
-              )}
-            </View>
+          <View style={{ flex: 1, gap: 8, justifyContent: 'center' }}>
+            {media.rating > 0 && (
+              <View style={s.score}>
+                <Icon ios="star.fill" md="star" size={15} />
+                <Text style={s.scoreText}>{media.rating.toFixed(1)}</Text>
+              </View>
+            )}
+            <Text style={s.facts}>{facts.map((f) => f.replace(/ /g, '\u00a0')).join('  ·  ')}</Text>
             {!!media.titleRomaji && media.titleRomaji.toLowerCase() !== media.title.toLowerCase() && (
               <Text style={s.romaji} numberOfLines={2}>
                 {media.titleRomaji}
               </Text>
             )}
-            {!!media.overview && <Synopsis text={media.overview} />}
+            {!!media.genres?.length && (
+              <View style={s.genres}>
+                {media.genres.slice(0, 4).map((g) => (
+                  <Pressable
+                    key={g}
+                    onPress={() => router.push({ pathname: '/explore', params: { q: g } })}
+                    hitSlop={4}
+                    style={({ pressed }) => [s.genre, pressed && s.pressed]}
+                    accessibilityRole="button">
+                    <Text style={s.genreText}>{g}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
         </View>
 
         <View style={s.body}>
-          {!!media.genres?.length && (
-            <View style={s.genres}>
-              {media.genres.slice(0, 6).map((g) => (
-                <Pressable
-                  key={g}
-                  onPress={() => router.push({ pathname: '/explore', params: { q: g } })}
-                  style={({ pressed }) => [s.genre, pressed && s.pressed]}
-                  accessibilityRole="button">
-                  <Text style={s.genreText}>{g}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-
           {!!airing && <AiringBox target={airing} episode={media.nextAirEp} />}
 
           <Pressable
@@ -187,6 +179,42 @@ export default function DetailScreen() {
           </Pressable>
 
           <View style={s.row}>
+            {isMovie && (
+              <OutlineButton
+                icon={
+                  <Icon
+                    ios={movieDl?.status === 'completed' ? 'checkmark.circle.fill' : movieDl?.status === 'paused' ? 'pause.circle' : 'arrow.down.circle'}
+                    md={movieDl?.status === 'completed' ? 'check_circle' : movieDl?.status === 'paused' ? 'pause_circle' : 'download'}
+                    size={18}
+                    color={movieDl?.status === 'completed' ? '#34c759' : movieDl?.status === 'downloading' ? '#0a84ff' : colors.text}
+                  />
+                }
+                label={
+                  movieDl?.status === 'completed'
+                    ? 'Downloaded'
+                    : movieDl?.status === 'downloading'
+                      ? `${Math.round(movieDl.progress * 100)}%`
+                      : movieDl?.status === 'queued'
+                        ? 'Queued'
+                        : movieDl?.status === 'paused'
+                          ? 'Paused'
+                          : movieDl?.status === 'failed'
+                            ? 'Try again'
+                            : 'Download'
+                }
+                onPress={() => {
+                  if (!movieDl || movieDl.status === 'failed') {
+                    setDlPickerOpen(true);
+                  } else if (movieDl.status === 'downloading') {
+                    void pauseDownload(movieDl.id);
+                  } else if (movieDl.status === 'paused') {
+                    resumeDownload(movieDl.id);
+                  } else if (movieDl.status === 'completed') {
+                    openWatch(key, 1, 1, media.id);
+                  }
+                }}
+              />
+            )}
             {!!media.trailerKey && (
               <OutlineButton icon={<Icon ios="play.circle" md="play_circle" size={18} />} label="Trailer" onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${media.trailerKey}`)} />
             )}
@@ -197,10 +225,12 @@ export default function DetailScreen() {
             />
           </View>
 
+          {!!media.overview && <Synopsis text={media.overview} />}
+
           {isPending && !data && (
             <View style={s.loadingMore}>
               <ActivityIndicator color={colors.text} />
-              <Text style={s.loadingText}>Episodes aur details load ho rahe hain…</Text>
+              <Text style={s.loadingText}>Loading episodes and details…</Text>
             </View>
           )}
           {isError && !data && (
@@ -216,13 +246,14 @@ export default function DetailScreen() {
             <EpisodesViewer
               tvId={media.id}
               anilistId={media.anilistId}
+              media={media}
               seasons={seasons}
               initial={data?.season ?? null}
               onPlay={(ep) => openWatch(key, ep.episodeNumber, ep.seasonNumber, media.id)}
               onSeeAll={(n) => router.push({ pathname: '/episodes/[slug]', params: { slug, season: String(n), ...(fallbackId ? { id: fallbackId } : {}) } })}
             />
           )}
-          {!!media.cast?.length && <CastRow cast={media.cast} title="Characters" />}
+          {!!media.cast?.length && <CastRow cast={media.cast} title={mode === 'anime' ? 'Characters' : 'Cast'} />}
           {!!media.similar?.length && (
             <View>
               <SectionHeading title="More Like This" subtitle={`Fans of ${media.title} also enjoyed`} />
@@ -232,8 +263,8 @@ export default function DetailScreen() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ paddingHorizontal: 16 }}
-                ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-                renderItem={({ item }) => <ContentCard item={item} width={132} />}
+                ItemSeparatorComponent={() => <View style={{ width: layout.gap }} />}
+                renderItem={({ item }) => <PosterCard item={item} />}
               />
             </View>
           )}
@@ -249,6 +280,28 @@ export default function DetailScreen() {
       <BackButton top={insets.top} />
 
       {hero && target && <FlyingImage hero={hero} target={target} onDone={endFlight} />}
+      {isMovie && (
+        <DownloadPickerSheet
+          visible={dlPickerOpen}
+          onClose={() => setDlPickerOpen(false)}
+          title={media.title}
+          contentType="movie"
+          mediaId={media.id}
+          onPick={(choice) => {
+            enqueueDownload({
+              mediaId: media.id,
+              slug: key,
+              contentType: 'movie',
+              title: media.title,
+              posterUrl: media.posterUrl,
+              language: choice.language,
+              quality: choice.quality,
+              url: choice.url,
+              headers: choice.headers,
+            });
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -305,7 +358,7 @@ function Synopsis({ text }: { text: string }) {
   const long = text.length > 160;
   return (
     <View style={{ gap: 4 }}>
-      <Text style={s.synopsis} numberOfLines={open || !long ? undefined : 4}>
+      <Text style={s.synopsis} numberOfLines={open || !long ? undefined : 3}>
         {text}
       </Text>
       {long && (
@@ -397,26 +450,25 @@ const s = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.7)',
     textShadowRadius: 12,
   },
-  infoRow: { flexDirection: 'row', gap: 14, paddingHorizontal: 12, marginTop: 6 },
+  infoRow: { flexDirection: 'row', gap: 14, paddingHorizontal: layout.gutter, marginTop: 6 },
   poster: { width: 120, height: 180, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.card, borderWidth: hair, borderColor: 'rgba(255,255,255,0.16)' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(255,255,255,0.03)' },
-  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  chipText: { fontSize: 13, fontWeight: '500', color: '#e5e7eb' },
-  romaji: { fontSize: 14, fontStyle: 'italic', color: colors.muted },
+  romaji: { fontSize: 14, color: colors.muted },
+  facts: { fontSize: 14, lineHeight: 21, color: colors.textDim },
+  score: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  scoreText: { fontSize: 16, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
   synopsis: { fontSize: 14.5, lineHeight: 21, color: 'rgba(229,231,235,0.86)' },
   readMore: { fontSize: 14, fontWeight: '700', color: colors.text },
-  body: { paddingHorizontal: 12, gap: 14, marginTop: 16 },
+  body: { paddingHorizontal: layout.gutter, gap: 14, marginTop: 16 },
   genres: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  genre: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
-  genreText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  genre: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
+  genreText: { fontSize: 12.5, fontWeight: '600', color: colors.text },
   airing: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   airingText: { flex: 1, fontSize: 14.5, fontWeight: '700', color: colors.text },
   airingWhen: { fontSize: 13, color: colors.muted },
   watch: { height: 54, borderRadius: 12, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   watchText: { fontSize: 16.5, fontWeight: '800', color: '#000' },
   row: { flexDirection: 'row', gap: 12 },
-  outline: { flex: 1, height: 50, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  outline: { flex: 1, height: 50, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   outlineText: { fontSize: 15, fontWeight: '600', color: colors.text },
   loadingMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 10 },
   loadingText: { fontSize: 12.5, color: colors.muted },

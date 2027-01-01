@@ -8,29 +8,18 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Sty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { absolute, api, API_BASE } from '@/lib/api';
 import { PROVIDER_NAME, signOut, useAccount } from '@/lib/auth';
+import { confirmAction } from '@/lib/confirm';
 import { clearHistory, useHistory } from '@/lib/history';
 import { setPref, usePrefs } from '@/lib/prefs';
 import { useWatchlist } from '@/lib/watchlist';
-import { colors, mono, radius } from '@/theme';
+import { colors, radius } from '@/theme';
 import { AppHeader } from '@/components/app-header';
 import { Icon } from '@/components/icon';
-import { CYAN } from '@/components/site';
 import { SignIn } from '@/components/sign-in';
 import { compareVersions } from '@/components/update-prompt';
 import { Wordmark } from '@/components/wordmark';
 
 const version = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '1.0.0';
-
-function confirm(title: string, message: string, onYes: () => void, yes = 'Clear') {
-  if (Platform.OS === 'web') {
-    if (globalThis.confirm?.(`${title}\n\n${message}`)) onYes();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: yes, style: 'destructive', onPress: onYes },
-  ]);
-}
 
 function notify(title: string, message: string) {
   if (Platform.OS === 'web') globalThis.alert?.(`${title}\n\n${message}`);
@@ -59,7 +48,7 @@ export default function AccountScreen() {
       if (compareVersions(v.latest, version) > 0) {
         if (url) Linking.openURL(absolute(url));
         else notify('Update available', `Version ${v.latest} is now available.`);
-      } else notify('Up to date', `Aap latest version (${version}) pe ho.`);
+      } else notify('Up to date', `You have the latest version (${version}).`);
     } catch {
       notify('Check failed', 'Could not reach the server. Please check your internet connection.');
     } finally {
@@ -71,18 +60,17 @@ export default function AccountScreen() {
   if (!account && !guest)
     return (
       <View style={s.root}>
-        <AppHeader back />
+        <AppHeader back plain title="Account" />
         <SignIn onGuest={() => setGuest(true)} />
       </View>
     );
 
   return (
     <View style={s.root}>
-      <AppHeader back />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 18 }} keyboardShouldPersistTaps="handled">
+      <AppHeader back plain title="Account" />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 24 }} keyboardShouldPersistTaps="handled">
         {/* Profile */}
         <View style={s.profile}>
-          <LinearGradient colors={['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.02)']} style={StyleSheet.absoluteFill} />
           <LinearGradient colors={['#52525b', '#18181b']} style={s.bigAvatar}>
             {account?.avatar ? (
               <Image source={account.avatar} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -100,7 +88,7 @@ export default function AccountScreen() {
                 <Text style={s.guestText}>Signed in with {PROVIDER_NAME[account.provider]}</Text>
               </View>
               <Pressable
-                onPress={() => confirm('Sign out?', `${PROVIDER_NAME[account.provider]} se sign out ho jaoge. Library is phone pe rahegi.`, () => void signOut(), 'Sign out')}
+                onPress={() => confirmAction('Sign out?', `You will be signed out of ${PROVIDER_NAME[account.provider]}. Your library stays on this phone.`, 'Sign out', () => void signOut())}
                 style={({ pressed }) => [s.signOut, pressed && { opacity: 0.85 }]}
                 accessibilityRole="button">
                 <Icon ios="rectangle.portrait.and.arrow.right" md="logout" size={16} color="#fca5a5" />
@@ -114,7 +102,7 @@ export default function AccountScreen() {
             onChangeText={setName}
             onEndEditing={() => setPref('name', name.trim())}
             onBlur={() => setPref('name', name.trim())}
-            placeholder="Apna naam likho"
+            placeholder="Add your name"
             placeholderTextColor={colors.muted}
             style={s.nameInput}
             maxLength={24}
@@ -122,7 +110,6 @@ export default function AccountScreen() {
             accessibilityLabel="Display name"
           />
           <View style={s.guest}>
-            <View style={[s.dot, { backgroundColor: CYAN }]} />
             <Text style={s.guestText}>Guest · saved on this device</Text>
           </View>
           <Pressable onPress={() => setGuest(false)} style={({ pressed }) => [s.signIn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
@@ -136,7 +123,7 @@ export default function AccountScreen() {
         {/* Stats */}
         <View style={s.stats}>
           <Stat value={watchlist.length} label="Watchlist" onPress={() => router.navigate('/library')} />
-          <Stat value={history.length} label="Shows started" onPress={() => router.navigate('/library')} />
+          <Stat value={history.length} label="Titles started" onPress={() => router.push('/history')} />
           <Stat value={episodes} label="Episodes" />
         </View>
 
@@ -149,10 +136,10 @@ export default function AccountScreen() {
             <Seg options={['sub', 'dub']} labels={['SUB', 'DUB']} value={prefs.track} onChange={(v) => setPref('track', v as 'sub' | 'dub')} />
           </Row>
           <Row icon={['forward.end', 'skip_next']} label="Auto skip intro">
-            <Switch value={prefs.autoSkip} onValueChange={(v) => setPref('autoSkip', v)} trackColor={{ true: CYAN, false: '#3f3f46' }} thumbColor="#fff" />
+            <Toggle label="Auto skip intro" value={prefs.autoSkip} onChange={(v) => setPref('autoSkip', v)} />
           </Row>
           <Row icon={['play.square.stack', 'playlist_play']} label="Auto play next" last>
-            <Switch value={prefs.autoNext} onValueChange={(v) => setPref('autoNext', v)} trackColor={{ true: CYAN, false: '#3f3f46' }} thumbColor="#fff" />
+            <Toggle label="Auto play next" value={prefs.autoNext} onChange={(v) => setPref('autoNext', v)} />
           </Row>
         </Section>
 
@@ -163,7 +150,7 @@ export default function AccountScreen() {
             label="Clear watch history"
             danger
             last
-            onPress={() => confirm('Clear watch history?', 'Continue Watching ki saari list hat jayegi. Watchlist safe rahegi.', clearHistory)}
+            onPress={() => confirmAction('Clear watch history?', 'Continue Watching will be empty. Your watchlist stays as it is.', 'Clear', clearHistory)}
           />
         </Section>
 
@@ -214,9 +201,15 @@ function Row({ icon, label, children, onPress, danger, last }: { icon: IconPair;
         <Icon ios={icon[0]} md={icon[1]} size={17} color={tint} />
       </View>
       <Text style={[s.rowLabel, { color: tint }]}>{label}</Text>
-      {children ?? (onPress ? <Icon ios="chevron.right" md="chevron_right" size={16} color={colors.muted} /> : null)}
+      {children ?? (onPress && !danger ? <Icon ios="chevron.right" md="chevron_right" size={16} color={colors.muted} /> : null)}
     </Pressable>
   );
+}
+
+/** White when on, like every other selected control. */
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const web = Platform.OS === 'web' ? { activeThumbColor: '#000' } : undefined; // the web switch ignores thumbColor when on
+  return <Switch accessibilityLabel={label} value={value} onValueChange={onChange} trackColor={{ true: '#fff', false: '#3f3f46' }} thumbColor={value ? '#000' : '#d4d4d8'} ios_backgroundColor="#3f3f46" {...web} />;
 }
 
 function Seg({ options, labels, value, onChange }: { options: string[]; labels: string[]; value: string; onChange: (v: string) => void }) {
@@ -251,18 +244,18 @@ const s = StyleSheet.create({
   signInText: { fontSize: 13.5, fontWeight: '800', color: '#000' },
   stats: { flexDirection: 'row', gap: 10 },
   stat: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: hair, borderColor: colors.border, gap: 2 },
-  statValue: { fontSize: 22, fontWeight: '900', color: colors.text, fontFamily: mono },
+  statValue: { fontSize: 22, fontWeight: '900', color: colors.text, fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 11, color: colors.muted },
-  sectionTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: colors.muted, textTransform: 'uppercase', paddingLeft: 4 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, color: colors.text },
   card: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: hair, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 14, paddingVertical: 8 },
   rowBorder: { borderBottomWidth: hair, borderBottomColor: colors.border },
   rowIcon: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
   rowLabel: { flex: 1, fontSize: 14.5, fontWeight: '600' },
-  value: { fontSize: 12.5, color: colors.muted, fontFamily: mono },
+  value: { fontSize: 12.5, color: colors.muted, fontVariant: ['tabular-nums'] },
   seg: { flexDirection: 'row', padding: 2, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: hair, borderColor: colors.border },
   segBtn: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 7 },
   segText: { fontSize: 12, fontWeight: '600', color: colors.muted },
   brand: { alignItems: 'center', marginTop: 8, marginBottom: -4 },
-  footer: { textAlign: 'center', fontSize: 11, color: colors.faint, fontFamily: mono },
+  footer: { textAlign: 'center', fontSize: 11, color: colors.muted },
 });

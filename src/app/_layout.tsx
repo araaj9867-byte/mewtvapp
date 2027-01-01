@@ -43,6 +43,7 @@ export default function RootLayout() {
               <Stack.Screen name="watch/[id]" />
               <Stack.Screen name="episodes/[slug]" />
               <Stack.Screen name="manga/[id]" />
+              <Stack.Screen name="browse/[kind]/[key]" />
               <Stack.Screen name="history" />
               <Stack.Screen name="account" options={{ animation: 'slide_from_bottom' }} />
             </Stack>

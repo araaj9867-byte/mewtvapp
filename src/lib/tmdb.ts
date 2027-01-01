@@ -79,7 +79,7 @@ export const GENRE_NAME_TO_MOVIE_ID: Record<string, number> = {
   war: 10752,
 };
 
-async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}, timeoutMs = 12000): Promise<T> {
+export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}, timeoutMs = 12000): Promise<T> {
   const qs = new URLSearchParams({ api_key: TMDB_KEY, language: 'en-US' });
   for (const [k, v] of Object.entries(params)) {
     qs.set(k, String(v));
@@ -142,7 +142,7 @@ export function mapTmdbItem(raw: any, forcedType?: ContentType): MediaItem {
   };
 }
 
-function toHero(item: MediaItem): HeroSlide {
+export function toHero(item: MediaItem): HeroSlide {
   return {
     id: item.id,
     slug: item.slug,
@@ -158,12 +158,24 @@ function toHero(item: MediaItem): HeroSlide {
   };
 }
 
+export async function fetchLogoUrl(contentType: ContentType, id: string): Promise<string | null> {
+  try {
+    const kind = contentType === 'movie' ? 'movie' : 'tv';
+    const img = await tmdb(`/${kind}/${id}/images`, { include_image_language: 'en,null' });
+    const logos = img?.logos || [];
+    const logoPath = logos.find((l: any) => l.iso_639_1 === 'en')?.file_path || logos[0]?.file_path || null;
+    return logoPath ? `${IMG_LOGO}${logoPath}` : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchHome(): Promise<HomeData> {
   const [trendAll, trendMovies, popTv, nowPlaying, topMovies, hindiMovies, actionMovies, scifiMovies, thrillerMovies] =
     await Promise.all([
       tmdb('/trending/all/week', { page: 1 }),
       tmdb('/trending/movie/week', { page: 1 }),
-      tmdb('/tv/popular', { page: 1 }),
+      tmdb('/discover/tv', { without_genres: '16', sort_by: 'popularity.desc', page: 1 }),
       tmdb('/movie/now_playing', { page: 1 }),
       tmdb('/movie/top_rated', { page: 1 }),
       tmdb('/discover/movie', { with_original_language: 'hi', sort_by: 'popularity.desc', page: 1 }),
@@ -178,10 +190,18 @@ export async function fetchHome(): Promise<HomeData> {
       .map((r: any) => mapTmdbItem(r, forcedType));
 
   const trending = mapList(trendAll).slice(0, 18);
-  const hero = trending.filter((x: MediaItem) => x.backdropUrl).slice(0, 6).map(toHero);
+  const rawHero = trending.filter((x: MediaItem) => x.backdropUrl).slice(0, 6).map(toHero);
+
+  // Fetch TMDB title logos in parallel for the 6 hero slides
+  const hero = await Promise.all(
+    rawHero.map(async (slide: HeroSlide) => {
+      const logoUrl = await fetchLogoUrl(slide.contentType, slide.id);
+      return logoUrl ? { ...slide, logoUrl } : slide;
+    })
+  );
 
   const moviesTrending = mapList(trendMovies, 'movie');
-  const tvPopular = mapList(popTv, 'tv');
+  const tvPopular = mapList(popTv, 'tv').filter((it: MediaItem) => !it.genres?.includes('Animation'));
   const playing = mapList(nowPlaying, 'movie');
   const topRated = mapList(topMovies, 'movie');
   const bollywood = mapList(hindiMovies, 'movie');
@@ -313,23 +333,28 @@ export async function fetchDetail(slugOrId: string, fallbackId?: string): Promis
   return { media, season: firstSeason };
 }
 
-export async function searchTmdb(q: string, genre?: string): Promise<SearchResponse> {
+export async function searchTmdb(q: string, genre?: string, page = 1): Promise<SearchResponse> {
   if (genre) {
     const gid = GENRE_NAME_TO_MOVIE_ID[genre.trim().toLowerCase()];
     if (gid) {
-      const res = await tmdb('/discover/movie', { with_genres: gid, sort_by: 'popularity.desc', page: 1 });
+      const res = await tmdb('/discover/movie', { with_genres: gid, sort_by: 'popularity.desc', page });
       const results = (res?.results || []).filter((r: any) => r.poster_path).map((r: any) => mapTmdbItem(r, 'movie'));
       return { results, page: res.page, totalPages: res.total_pages };
     }
   }
   const query = q.trim();
-  const gid = GENRE_NAME_TO_MOVIE_ID[query.toLowerCase()];
-  if (gid) {
-    const res = await tmdb('/discover/movie', { with_genres: gid, sort_by: 'popularity.desc', page: 1 });
+  if (!query) {
+    const res = await tmdb('/discover/movie', { sort_by: 'popularity.desc', page });
     const results = (res?.results || []).filter((r: any) => r.poster_path).map((r: any) => mapTmdbItem(r, 'movie'));
     return { results, page: res.page, totalPages: res.total_pages };
   }
-  const res = await tmdb('/search/multi', { query, page: 1, include_adult: 'false' });
+  const gid = GENRE_NAME_TO_MOVIE_ID[query.toLowerCase()];
+  if (gid) {
+    const res = await tmdb('/discover/movie', { with_genres: gid, sort_by: 'popularity.desc', page });
+    const results = (res?.results || []).filter((r: any) => r.poster_path).map((r: any) => mapTmdbItem(r, 'movie'));
+    return { results, page: res.page, totalPages: res.total_pages };
+  }
+  const res = await tmdb('/search/multi', { query, page, include_adult: 'false' });
   const results = (res?.results || [])
     .filter((r: any) => (r.media_type === 'movie' || r.media_type === 'tv') && (r.poster_path || r.backdrop_path))
     .map((r: any) => mapTmdbItem(r));
@@ -348,20 +373,4 @@ export async function fetchReleases(kind: 'upcoming' | 'now_playing' | 'tv_airin
   const type: ContentType = kind === 'tv_airing' ? 'tv' : 'movie';
   const res = await tmdb(path, { page: 1 });
   return (res?.results || []).filter((r: any) => r.poster_path || r.backdrop_path).map((r: any) => mapTmdbItem(r, type));
-}
-
-export async function fetchSeriesPage(): Promise<{ trending: MediaItem[]; topRated: MediaItem[]; airing: MediaItem[]; comedy: MediaItem[] }> {
-  const [tr, top, air, com] = await Promise.all([
-    tmdb('/trending/tv/week', { page: 1 }),
-    tmdb('/tv/top_rated', { page: 1 }),
-    tmdb('/tv/on_the_air', { page: 1 }),
-    tmdb('/discover/tv', { with_genres: 35, sort_by: 'popularity.desc', page: 1 }),
-  ]);
-  const mapTv = (res: any) => (res?.results || []).filter((r: any) => r.poster_path).map((r: any) => mapTmdbItem(r, 'tv'));
-  return {
-    trending: mapTv(tr),
-    topRated: mapTv(top),
-    airing: mapTv(air),
-    comedy: mapTv(com),
-  };
 }

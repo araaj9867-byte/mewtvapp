@@ -1,59 +1,50 @@
+import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { colors, radius, type } from '@/theme';
+import { useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { colors, layout, radius, type } from '@/theme';
 import { detailKey } from '@/lib/api';
+import { useAppMode } from '@/lib/mode';
+import { fetchLogoUrl } from '@/lib/tmdb';
 import type { MediaItem } from '@/lib/types';
-import { Chip, MetaLine, SectionHeading } from './bits';
-import { ToggleChip } from './buttons';
+import { MetaLine } from './bits';
 import { openDetail } from './cards';
 import { openWatch } from './hero';
 import { Icon } from './icon';
 
-type Tab = { key: string; label: string; items: MediaItem[] };
-
-/** Website "Discover": tab chips + a swipeable carousel of featured panels. */
-export function Discover({ tabs }: { tabs: Tab[] }) {
+/** Swipe through big panels, one at a time. */
+export function FeaturedRow({ items }: { items: MediaItem[] }) {
   const { width } = useWindowDimensions();
-  const [active, setActive] = useState(tabs[0]?.key ?? '');
-  const list = useRef<FlatList<MediaItem>>(null);
-  const tab = tabs.find((t) => t.key === active) ?? tabs[0];
   const cardW = Math.min(Math.round(width * 0.86), 520);
-  if (!tab) return null;
-
-  const pick = (key: string) => {
-    setActive(key);
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  };
-
   return (
-    <View style={{ marginTop: 32 }}>
-      <SectionHeading title="Discover" subtitle="Explore the library" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabs}>
-        {tabs.map((t) => (
-          <ToggleChip key={t.key} label={t.label} active={t.key === tab.key} onPress={() => pick(t.key)} />
-        ))}
-      </ScrollView>
-      <FlatList
-        ref={list}
-        data={tab.items}
-        keyExtractor={(it) => `${tab.key}-${it.id}`}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={cardW + 12}
-        decelerationRate="fast"
-        contentContainerStyle={{ paddingHorizontal: 16 }}
-        ItemSeparatorComponent={() => <View style={{ width: 12 }} />}
-        renderItem={({ item, index }) => <FeaturedPanel item={item} rank={index + 1} width={cardW} />}
-      />
-    </View>
+    <FlatList
+      data={items}
+      keyExtractor={(it) => it.id}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={cardW + layout.gap}
+      decelerationRate="fast"
+      initialNumToRender={2}
+      windowSize={3}
+      contentContainerStyle={{ paddingHorizontal: layout.gutter, gap: layout.gap }}
+      renderItem={({ item }) => <FeaturedPanel item={item} width={cardW} />}
+    />
   );
 }
 
-function FeaturedPanel({ item, rank, width }: { item: MediaItem; rank: number; width: number }) {
+/** Big picture with logo, story and a Watch button. */
+export function FeaturedPanel({ item, width }: { item: MediaItem; width: number }) {
+  const mode = useAppMode();
   const [logoFailed, setLogoFailed] = useState(false);
   const art = item.bannerUrl || item.backdropUrl || item.posterUrl;
+  const logoQ = useQuery({
+    queryKey: ['tmdb-logo', item.contentType, item.id],
+    queryFn: () => fetchLogoUrl(item.contentType, item.id),
+    enabled: mode === 'movies' && !item.logoUrl,
+    staleTime: 30 * 60_000,
+  });
+  const logo = !logoFailed ? (item.logoUrl || logoQ.data || null) : null;
   return (
     <View style={[s.panel, { width }]}>
       {/* Whole panel opens the detail page; the Watch button sits on top as a sibling (no nested buttons). */}
@@ -61,16 +52,12 @@ function FeaturedPanel({ item, rank, width }: { item: MediaItem; rank: number; w
         <Image source={art ?? undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
         <LinearGradient colors={['rgba(0,0,0,0.35)', 'transparent', 'rgba(0,0,0,0.85)', '#000']} locations={[0, 0.25, 0.62, 1]} style={StyleSheet.absoluteFill} />
       </Pressable>
-      <View style={s.topRow} pointerEvents="none">
-        <Chip label={`#${rank}`} light />
-        <Chip label={(item.format || (item.contentType === 'movie' ? 'MOVIE' : 'TV')).replace('_', ' ')} />
-      </View>
       <View style={s.body} pointerEvents="box-none">
         <View style={s.headRow} pointerEvents="none">
           {!!item.posterUrl && <Image source={item.posterUrl} style={s.poster} contentFit="cover" />}
           <View style={{ flex: 1, gap: 6 }}>
-            {item.logoUrl && !logoFailed ? (
-              <Image source={item.logoUrl} style={s.logo} contentFit="contain" contentPosition="left" onError={() => setLogoFailed(true)} />
+            {logo ? (
+              <Image source={logo} style={s.logo} contentFit="contain" contentPosition="left" onError={() => setLogoFailed(true)} />
             ) : (
               <Text style={s.title} numberOfLines={2}>
                 {item.title}
@@ -86,7 +73,7 @@ function FeaturedPanel({ item, rank, width }: { item: MediaItem; rank: number; w
         )}
         <Pressable onPress={() => openWatch(detailKey(item), 1, 1, item.id)} style={({ pressed }) => [s.watch, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel={`Watch ${item.title}`}>
           <Icon ios="play.fill" md="play_arrow" size={16} color="#000" />
-          <Text style={s.watchText}>Watch Now</Text>
+          <Text style={s.watchText}>Watch now</Text>
         </Pressable>
       </View>
     </View>
@@ -94,9 +81,7 @@ function FeaturedPanel({ item, rank, width }: { item: MediaItem; rank: number; w
 }
 
 const s = StyleSheet.create({
-  tabs: { paddingHorizontal: 16, gap: 8, paddingBottom: 14 },
   panel: { height: 400, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  topRow: { position: 'absolute', top: 14, left: 14, flexDirection: 'row', gap: 6 },
   body: { position: 'absolute', left: 16, right: 16, bottom: 16, gap: 12 },
   headRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   poster: { width: 70, height: 105, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },

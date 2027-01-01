@@ -1,160 +1,50 @@
-import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
-import {
-  Animated,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api } from "@/lib/api";
-import { useAppMode } from "@/lib/mode";
-import { colors, radius, type } from "@/theme";
-import { SectionHeading } from "@/components/bits";
-import { Discover } from "@/components/discover";
-import { Hero } from "@/components/hero";
-import { AppHeader, useCollapsibleHeader } from "@/components/app-header";
-import { Rail } from "@/components/rails";
-import { Showcase } from "@/components/showcase";
-import { ErrorState, Skeleton } from "@/components/states";
+import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { EndlessFeed, ForYou, openTheme, type Look } from '@/components/endless-feed';
+import { Hero } from '@/components/hero';
+import { Rail } from '@/components/rails';
+import { ANIME_CHIPS, animeFeed, serverSections } from '@/lib/anime-themes';
+import { api } from '@/lib/api';
+import { useAppMode } from '@/lib/mode';
+import { fetchMoviesTop, MOVIE_CHIPS, movieFeed } from '@/lib/tmdb-themes';
+import type { MediaItem } from '@/lib/types';
 
-const GENRES = [
-  "Action",
-  "Fantasy",
-  "Romance",
-  "Animation",
-  "Comedy",
-  "Sci-Fi",
-];
+const MOVIE_LOOKS: Look[] = ['mosaic', 'poster', 'list', 'landscape', 'poster', 'carousel', 'poster', 'landscape'];
+const ANIME_LOOKS: Look[] = ['poster', 'landscape', 'list', 'poster', 'mosaic', 'poster', 'landscape'];
+const MOVIE_TILES = ['Action', 'Comedy', 'Horror', 'Romance', 'Sci-Fi', 'Animation'];
+const ANIME_TILES = ['Action', 'Romance', 'Isekai', 'Comedy', 'Sci-Fi', 'Mystery'];
 
 export default function HomeScreen() {
-  const mode = useAppMode();
-  const insets = useSafeAreaInsets();
-  const hdr = useCollapsibleHeader();
-  const { data, isPending, isError, error, refetch, isRefetching } = useQuery({
-    queryKey: ["home", mode],
-    queryFn: api.home,
-  });
+  return useAppMode() === 'anime' ? <AnimeHome /> : <MoviesHome />;
+}
 
-  if (isPending) return <HomeSkeleton top={insets.top} />;
-  if (isError)
-    return (
-      <View style={s.root}>
-        <AppHeader />
-        <ErrorState message={error.message} onRetry={() => refetch()} />
-      </View>
-    );
-
-  const [first, ...rest] = data.rows;
+function MoviesHome() {
+  const top = useQuery({ queryKey: ['movies-top'], queryFn: fetchMoviesTop, staleTime: 30 * 60_000 });
+  const shown = useMemo(() => (top.data ? [...(top.data.hero as MediaItem[]), ...top.data.top10, ...top.data.fresh] : []), [top.data]);
   return (
-    <View style={s.root}>
-      <Animated.ScrollView
-        {...hdr.scrollProps}
-        contentContainerStyle={{
-          paddingTop: hdr.height,
-          paddingBottom: insets.bottom + 40,
-        }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => void refetch()}
-            tintColor={colors.text}
-            progressViewOffset={hdr.height}
-          />
-        }
-      >
-        <Hero slides={data.hero} />
-        <Rail
-          title="Trending Today"
-          subtitle="What everyone's watching today"
-          items={data.trending}
-          layout="ranked"
-        />
-        <Discover tabs={data.discover} />
-        <Showcase columns={data.showcase} />
-        {first && (
-          <Rail
-            title={first.title}
-            subtitle={first.subtitle}
-            items={first.items}
-            layout={first.layout}
-          />
-        )}
-        {rest.map((row) => (
-          <Rail
-            key={row.key}
-            title={row.title}
-            subtitle={row.subtitle}
-            items={row.items}
-            layout={row.layout}
-          />
-        ))}
-        <View style={{ marginTop: 32 }}>
-          <SectionHeading
-            title="Explore by Genre"
-            subtitle="Find your next favourite"
-          />
-          <View style={s.genreGrid}>
-            {GENRES.map((g) => (
-              <Pressable
-                key={g}
-                onPress={() =>
-                  router.push({ pathname: "/explore", params: { q: g } })
-                }
-                style={({ pressed }) => [
-                  s.genre,
-                  pressed && { borderColor: colors.borderStrong, opacity: 0.9 },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`Explore ${g}`}
-              >
-                <Text style={type.title}>{g}</Text>
-                <Text style={[type.tiny, { marginTop: 4 }]}>Explore →</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </Animated.ScrollView>
-      <AppHeader collapse={hdr} />
-    </View>
+    <EndlessFeed feed={movieFeed} chips={MOVIE_CHIPS} looks={MOVIE_LOOKS} top={top} shown={shown} genres={MOVIE_TILES} genresAt={2} pickAt={5} word={{ one: 'title', many: 'films' }}>
+      <Hero slides={top.data?.hero ?? []} />
+      <ForYou kind="movies" />
+      <Rail title="New releases" items={top.data?.fresh ?? []} layout="landscape" sameType onMore={() => openTheme({ kind: 'movies', key: 'cinema' })} />
+      <Rail title="Top 10 this week" items={top.data?.top10 ?? []} layout="ranked" />
+    </EndlessFeed>
   );
 }
 
-function HomeSkeleton({ top }: { top: number }) {
+/** The banner and first rows come from the MewTV server, the endless part from AniList. */
+function AnimeHome() {
+  const top = useQuery({ queryKey: ['home', 'anime'], queryFn: api.home });
+  const { shown, airing, lead } = useMemo(() => {
+    const rows = top.data?.rows ?? [];
+    const live = rows.find((r) => r.key === 'airing');
+    return { airing: live, lead: serverSections(rows), shown: [...((top.data?.hero ?? []) as MediaItem[]), ...(top.data?.trending ?? []), ...(live?.items ?? [])] };
+  }, [top.data]);
   return (
-    <View style={[s.root, { paddingTop: top }]}>
-      <AppHeader />
-      <Skeleton width="100%" height={460} radius={0} />
-      <View style={{ padding: 16, gap: 12 }}>
-        <Skeleton width={160} height={20} radius={6} />
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <Skeleton width={148} height={222} />
-          <Skeleton width={148} height={222} />
-          <Skeleton width={148} height={222} />
-        </View>
-      </View>
-    </View>
+    <EndlessFeed feed={animeFeed} chips={ANIME_CHIPS} looks={ANIME_LOOKS} top={top} shown={shown} lead={lead} genres={ANIME_TILES} genresAt={2} pickAt={5} word={{ one: 'anime', many: 'anime' }}>
+      <Hero slides={top.data?.hero ?? []} />
+      <ForYou kind="anime" />
+      <Rail title="Trending today" items={top.data?.trending ?? []} layout="ranked" />
+      <Rail title="Airing right now" items={airing?.items ?? []} onMore={() => openTheme({ kind: 'anime', key: 'airing' })} />
+    </EndlessFeed>
   );
 }
-
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  genreGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    paddingHorizontal: 16,
-    gap: 12,
-  },
-  genre: {
-    width: "47.5%",
-    flexGrow: 1,
-    padding: 16,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-});

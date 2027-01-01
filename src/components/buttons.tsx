@@ -32,14 +32,14 @@ export function PillButton({
   );
 }
 
-/** Small toggle chip used for tabs, genres, servers and SUB/DUB. */
-export function ToggleChip({ label, active, onPress, disabled }: { label: string; active: boolean; onPress: () => void; disabled?: boolean }) {
+/** Small toggle chip used for tabs, genres, servers and SUB/DUB. `link`: opens a page instead of switching. */
+export function ToggleChip({ label, active = false, onPress, disabled, link }: { label: string; active?: boolean; onPress: () => void; disabled?: boolean; link?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active, disabled }}
+      accessibilityRole={link ? 'link' : 'tab'}
+      accessibilityState={link ? { disabled } : { selected: active, disabled }}
       hitSlop={6}
       style={({ pressed }) => [s.chip, active && s.chipActive, pressed && { opacity: 0.8 }, disabled && { opacity: 0.35 }]}>
       <Text style={[s.chipText, active && { color: '#000' }]} numberOfLines={1}>

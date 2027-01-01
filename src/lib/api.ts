@@ -39,14 +39,15 @@ export const api = {
     getAppMode() === 'anime'
       ? animeGet<SeasonItem>(`/api/metadata/tv/${encodeURIComponent(id)}/season/${n}`)
       : fetchSeason(id, n),
-  search: (q: string, genre?: string): Promise<SearchResponse> => {
+  search: (q: string, genre?: string, page = 1): Promise<SearchResponse> => {
     if (getAppMode() === 'anime') {
       const p = new URLSearchParams();
       if (q) p.set('q', q);
       if (genre) p.set('genre', genre);
+      if (page > 1) p.set('page', String(page));
       return animeGet<SearchResponse>(`/api/metadata/search?${p.toString()}`);
     }
-    return searchTmdb(q, genre);
+    return searchTmdb(q, genre, page);
   },
   version: async (): Promise<AppVersion> => {
     const ctrl = new AbortController();
@@ -70,7 +71,15 @@ export const api = {
     });
     if (!res.ok) throw new Error(`Stream fetch failed (${res.status})`);
     return (await res.json()) as {
-      streams: Array<{ url: string; type: 'mp4' | 'hls'; quality: string; language: string; headers?: Record<string, string> }>;
+      streams: Array<{
+        url: string;
+        type: 'mp4' | 'hls';
+        quality: string;
+        language: string;
+        headers?: Record<string, string>;
+        speedTag?: string;
+        downloadUrl?: string;
+      }>;
       captions: Array<{ label: string; lang: string; url: string }>;
     };
   },

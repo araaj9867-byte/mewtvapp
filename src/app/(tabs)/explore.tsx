@@ -1,43 +1,24 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlRow } from '@/components/al-cards';
 import { api } from '@/lib/api';
-import { exploreAnime } from '@/lib/anilist';
+import { coverOf, exploreAnime } from '@/lib/anilist';
 import { useAppMode } from '@/lib/mode';
-import { colors, radius, type } from '@/theme';
+import { colors, layout, radius } from '@/theme';
 import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
 import { SectionHeading } from '@/components/bits';
+import { GenreGrid } from '@/components/genre-grid';
 import { ToggleChip } from '@/components/buttons';
 import { PosterCard } from '@/components/cards';
 import { Icon } from '@/components/icon';
 import { Rail } from '@/components/rails';
-import { ErrorState, Skeleton } from '@/components/states';
+import { EmptyState, ErrorState, Skeleton } from '@/components/states';
 
-const QUICK_MOVIES = ['Action', 'Sci-Fi', 'Thriller', 'Comedy', 'Horror', 'Drama', 'Romance', 'Crime', 'Mystery', 'Animation'];
-const QUICK_ANIME = ['Action', 'Fantasy', 'Romance', 'Comedy', 'Sci-Fi', 'Horror', 'Isekai', 'Sports', 'Mystery', 'Slice of Life'];
-const GENRES_MOVIES = [
-  { name: 'Action', icon: ['bolt.fill', 'bolt'] },
-  { name: 'Romance', icon: ['heart.fill', 'favorite'] },
-  { name: 'Comedy', icon: ['face.smiling', 'mood'] },
-  { name: 'Thriller', icon: ['flame.fill', 'local_fire_department'] },
-  { name: 'Horror', icon: ['moon.fill', 'dark_mode'] },
-  { name: 'Sci-Fi', icon: ['sparkles', 'rocket_launch'] },
-  { name: 'Crime', icon: ['shield.fill', 'gavel'] },
-  { name: 'Mystery', icon: ['magnifyingglass', 'search'] },
-] as const;
-const GENRES_ANIME = [
-  { name: 'Action', icon: ['bolt.fill', 'bolt'] },
-  { name: 'Romance', icon: ['heart.fill', 'favorite'] },
-  { name: 'Comedy', icon: ['face.smiling', 'mood'] },
-  { name: 'Fantasy', icon: ['wand.and.stars', 'auto_fix_high'] },
-  { name: 'Horror', icon: ['moon.fill', 'dark_mode'] },
-  { name: 'Sci-Fi', icon: ['sparkles', 'rocket_launch'] },
-  { name: 'Sports', icon: ['figure.run', 'sports_soccer'] },
-  { name: 'Mystery', icon: ['magnifyingglass', 'search'] },
-] as const;
+const GENRES_MOVIES = ['Action', 'Romance', 'Comedy', 'Thriller', 'Horror', 'Sci-Fi', 'Crime', 'Mystery', 'Drama', 'Animation'];
+const GENRES_ANIME = ['Action', 'Romance', 'Comedy', 'Fantasy', 'Horror', 'Sci-Fi', 'Sports', 'Mystery', 'Isekai', 'Slice of Life'];
 
 export default function ExploreScreen() {
   const mode = useAppMode();
@@ -63,11 +44,13 @@ export default function ExploreScreen() {
   }, [text]);
 
   const enabled = query.length >= 2;
-  const search = useQuery({
+  const search = useInfiniteQuery({
     queryKey: ['search', mode, query],
-    queryFn: () => api.search(query),
+    queryFn: ({ pageParam }) => api.search(query, undefined, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page && last.totalPages && last.page < last.totalPages ? last.page + 1 : undefined,
     enabled,
-    placeholderData: (prev) => prev,
   });
 
   // Browse and results are different lists: bring the header back on switch.
@@ -76,21 +59,30 @@ export default function ExploreScreen() {
 
   const cols = width >= 700 ? 5 : width >= 520 ? 4 : 3;
   const cardW = Math.floor((width - 32 - (cols - 1) * 10) / cols);
-  const results = enabled ? (search.data?.results ?? []) : [];
+  const results = enabled
+    ? (search.data?.pages.flatMap((p) => p.results) ?? []).filter(
+        (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
+      )
+    : [];
 
   return (
     <View style={s.root}>
       {!enabled ? (
-        <Browse onGenre={setText} bottom={insets.bottom} hdr={hdr} />
+        <Browse onGenre={setText} bottom={insets.bottom} hdr={hdr} cols={cols} cardW={cardW} />
       ) : search.isError ? (
         <View style={{ flex: 1, paddingTop: hdr.height }}>
           <ErrorState onRetry={() => search.refetch()} />
         </View>
       ) : !results.length && !search.isFetching ? (
-        <View style={[s.empty, { paddingTop: hdr.height }]}>
-          <Icon ios="questionmark.circle" md="search_off" size={34} color={colors.faint} />
-          <Text style={[type.h2, { marginTop: 12 }]}>Nothing found</Text>
-          <Text style={[type.small, { marginTop: 4 }]}>No results for “{query}”.</Text>
+        <View style={{ flex: 1, paddingTop: hdr.height }}>
+          <EmptyState
+            fill
+            icon={['magnifyingglass', 'search_off']}
+            title={`No results for “${query}”`}
+            body="Check the spelling, or try a shorter name or a genre."
+            action="Clear search"
+            onAction={() => setText('')}
+          />
         </View>
       ) : (
         <Animated.FlatList
@@ -100,7 +92,18 @@ export default function ExploreScreen() {
           numColumns={cols}
           keyExtractor={(it, i) => `${it.id}-${i}`}
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: hdr.height + 4, paddingBottom: insets.bottom + 40, gap: 10 }}
+          onEndReached={() => {
+            if (search.hasNextPage && !search.isFetchingNextPage) void search.fetchNextPage();
+          }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            search.isFetchingNextPage ? (
+              <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color={colors.text} />
+              </View>
+            ) : undefined
+          }
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: hdr.height + 4, paddingBottom: insets.bottom + 40, gap: 16 }}
           columnWrapperStyle={{ gap: 10 }}
           renderItem={({ item }) => <PosterCard item={item} width={cardW} />}
         />
@@ -126,60 +129,73 @@ export default function ExploreScreen() {
             </Pressable>
           )}
         </View>
-        <View>
+        {/* While browsing, the genre tiles do this job. */}
+        {enabled ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.quick} keyboardShouldPersistTaps="handled">
-            {(mode === 'anime' ? QUICK_ANIME : QUICK_MOVIES).map((g) => (
+            {(mode === 'anime' ? GENRES_ANIME : GENRES_MOVIES).map((g) => (
               <ToggleChip key={g} label={g} active={query.toLowerCase() === g.toLowerCase()} onPress={() => setText(query.toLowerCase() === g.toLowerCase() ? '' : g)} />
             ))}
           </ScrollView>
-        </View>
+        ) : (
+          <View style={{ height: 12 }} />
+        )}
       </AppHeader>
     </View>
   );
 }
 
-/** Shown before the user types: genre tiles and TMDB or AniList lists. */
-function Browse({ onGenre, bottom, hdr }: { onGenre: (g: string) => void; bottom: number; hdr: ReturnType<typeof useCollapsibleHeader> }) {
+/** Shown before the user types: genre tiles, TMDB or AniList lists, and infinite discovery grid. */
+function Browse({
+  onGenre,
+  bottom,
+  hdr,
+  cols,
+  cardW,
+}: {
+  onGenre: (g: string) => void;
+  bottom: number;
+  hdr: ReturnType<typeof useCollapsibleHeader>;
+  cols: number;
+  cardW: number;
+}) {
   const mode = useAppMode();
   const isAnime = mode === 'anime';
   const moviesQ = useQuery({ queryKey: ['explore-home', 'movies'], queryFn: api.home, enabled: !isAnime, staleTime: 10 * 60_000 });
   const animeQ = useQuery({ queryKey: ['explore-home', 'anime'], queryFn: exploreAnime, enabled: isAnime, staleTime: 30 * 60_000 });
+  const feedQ = useInfiniteQuery({
+    queryKey: ['explore-feed', mode],
+    queryFn: ({ pageParam }) => api.search('', undefined, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page && last.totalPages && last.page < last.totalPages ? last.page + 1 : undefined,
+    enabled: !isAnime,
+  });
   const isPending = isAnime ? animeQ.isPending : moviesQ.isPending;
   const isError = isAnime ? animeQ.isError : moviesQ.isError;
   const refetch = isAnime ? animeQ.refetch : moviesQ.refetch;
   const genres = isAnime ? GENRES_ANIME : GENRES_MOVIES;
+  const feedItems = !isAnime
+    ? (feedQ.data?.pages.flatMap((p) => p.results) ?? []).filter(
+        (it, idx, arr) => arr.findIndex((x) => x.id === it.id) === idx
+      )
+    : [];
 
-  return (
-    <Animated.ScrollView
-      {...hdr.scrollProps}
-      contentContainerStyle={{ paddingTop: hdr.height + 4, paddingBottom: bottom + 40 }}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag">
-      <SectionHeading title="Browse by Genre" subtitle="Tap a genre to see matching titles" />
-      <View style={s.genreGrid}>
-        {genres.map((g) => (
-          <Pressable
-            key={g.name}
-            onPress={() => onGenre(g.name)}
-            style={({ pressed }) => [s.genre, pressed && { borderColor: colors.borderStrong, opacity: 0.9 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Browse ${g.name}`}>
-            <View style={s.genreIcon}>
-              <Icon ios={g.icon[0]} md={g.icon[1]} size={18} />
-            </View>
-            <Text style={type.title}>{g.name}</Text>
-          </Pressable>
-        ))}
-      </View>
+  const art = isAnime
+    ? [...(animeQ.data?.top ?? []), ...(animeQ.data?.movies ?? []), ...(animeQ.data?.seasonal ?? [])].map((m) => ({ genres: m.genres, art: m.bannerImage || coverOf(m) }))
+    : (moviesQ.data?.rows ?? []).flatMap((r) => r.items).map((m) => ({ genres: m.genres, art: m.backdropUrl || m.posterUrl }));
+
+  const header = (
+    <View style={{ marginHorizontal: -16, marginBottom: 14 }}>
+      <SectionHeading title="Browse by Genre" />
+      <GenreGrid genres={genres} pool={art} onPick={onGenre} />
 
       {isPending ? (
-        <View style={{ padding: 16, gap: 12, marginTop: 20 }}>
+        <View style={{ padding: 16, gap: 14, marginTop: 24 }}>
           <Skeleton width={180} height={20} radius={6} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Skeleton width={132} height={198} />
-            <Skeleton width={132} height={198} />
-            <Skeleton width={132} height={198} />
+            <Skeleton width={136} height={204} />
+            <Skeleton width={136} height={204} />
+            <Skeleton width={136} height={204} />
           </View>
         </View>
       ) : isError ? (
@@ -194,15 +210,47 @@ function Browse({ onGenre, bottom, hdr }: { onGenre: (g: string) => void; bottom
       ) : moviesQ.data ? (
         <>
           {moviesQ.data.rows.map((row) => (
-            <Rail key={row.key} title={row.title} subtitle={row.subtitle} items={row.items} layout={row.layout} />
+            <Rail key={row.key} title={row.title} items={row.items} layout={row.layout} />
           ))}
+          {feedItems.length > 0 && (
+            <View style={{ marginTop: layout.section }}>
+              <SectionHeading title="More to Explore" />
+            </View>
+          )}
         </>
       ) : null}
-    </Animated.ScrollView>
+    </View>
+  );
+
+  return (
+    <Animated.FlatList
+      {...hdr.scrollProps}
+      key={`browse-${cols}-${mode}`}
+      data={feedItems}
+      numColumns={cols}
+      keyExtractor={(it, i) => `feed-${it.id}-${i}`}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      ListHeaderComponent={header}
+      onEndReached={() => {
+        if (!isAnime && feedQ.hasNextPage && !feedQ.isFetchingNextPage) void feedQ.fetchNextPage();
+      }}
+      onEndReachedThreshold={0.4}
+      ListFooterComponent={
+        feedQ.isFetchingNextPage ? (
+          <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+            <ActivityIndicator size="small" color={colors.text} />
+          </View>
+        ) : undefined
+      }
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: hdr.height + 4, paddingBottom: bottom + 40, gap: 16 }}
+      columnWrapperStyle={{ gap: 10 }}
+      renderItem={({ item }) => <PosterCard item={item} width={cardW} />}
+    />
   );
 }
 
-const CONTROLS_H = 116; // search box + genre chips
+const CONTROLS_H = 60; // search box
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
@@ -220,19 +268,4 @@ const s = StyleSheet.create({
   },
   input: { flex: 1, color: colors.text, fontSize: 15, height: '100%' },
   quick: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 8 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 80, paddingHorizontal: 24 },
-  genreGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 10 },
-  genre: {
-    width: '48%',
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  genreIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
 });

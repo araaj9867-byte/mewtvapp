@@ -2,7 +2,7 @@
   "expo": {
     "name": "MewTV",
     "slug": "mewtv",
-    "version": "1.0.10",
+    "version": "1.0.11",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "mewtv",
@@ -41,7 +41,12 @@
       ],
       "expo-sqlite",
       "expo-secure-store",
-      "expo-video"
+      [
+        "expo-video",
+        {
+          "supportsPictureInPicture": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

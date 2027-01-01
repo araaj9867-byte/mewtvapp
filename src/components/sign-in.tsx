@@ -64,21 +64,16 @@ export function SignIn({ onGuest }: { onGuest: () => void }) {
   };
 
   const submit = () => {
-    if (!identifier.trim() || !password) return setError('Email/username aur password dono daalo.');
+    if (!identifier.trim() || !password) return setError('Enter your email or username and your password.');
     void run('mewtv', () => signInWebsite(identifier, password));
   };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
-        <View style={s.tiles}>
-          <AniListTile size={76} />
-          <MalTile size={76} />
-          <MewTile size={76} />
-        </View>
         <Text style={s.title}>Sign in to sync</Text>
         <Text style={s.body}>
-          Connect AniList or MyAnimeList to track your progress and manage your lists, or use your MewTV website account. One sign-in covers both anime and manga.
+          Connect AniList or MyAnimeList, or use your MewTV account. One sign-in covers both anime and manga.
         </Text>
 
         <View style={{ alignSelf: 'stretch', gap: 12, marginTop: 8 }}>
@@ -87,12 +82,12 @@ export function SignIn({ onGuest }: { onGuest: () => void }) {
 
           <View style={s.orRow}>
             <View style={s.line} />
-            <Text style={s.or}>or use your MewTV account</Text>
+            <Text style={s.or}>or</Text>
             <View style={s.line} />
           </View>
 
           {!showForm ? (
-            <ProviderButton icon={<MewTile size={24} />} label="Login with MewTV account" onPress={() => setShowForm(true)} />
+            <ProviderButton icon={<MewTile size={24} />} label="Continue with MewTV" onPress={() => setShowForm(true)} />
           ) : (
             <View style={s.form}>
               <Field icon={['person', 'person_outline']}>
@@ -130,12 +125,10 @@ export function SignIn({ onGuest }: { onGuest: () => void }) {
             </View>
           )}
 
-          <ProviderButton
-            icon={<Icon ios="globe" md="language" size={20} />}
-            label="Login through website"
-            trailing={<Icon ios="arrow.up.right" md="open_in_new" size={16} color={colors.muted} />}
-            onPress={() => Linking.openURL(`${API_BASE}/login`)}
-          />
+          <Pressable onPress={() => Linking.openURL(`${API_BASE}/login`)} hitSlop={4} style={({ pressed }) => [s.web, pressed && { opacity: 0.7 }]} accessibilityRole="link">
+            <Text style={s.webText}>Sign in on the website instead</Text>
+            <Icon ios="arrow.up.right" md="open_in_new" size={15} color={colors.textDim} />
+          </Pressable>
         </View>
 
         {!!error && (
@@ -164,12 +157,11 @@ export function SignIn({ onGuest }: { onGuest: () => void }) {
   );
 }
 
-function ProviderButton({ icon, label, onPress, busy, trailing }: { icon: ReactNode; label: string; onPress: () => void; busy?: boolean; trailing?: ReactNode }) {
+function ProviderButton({ icon, label, onPress, busy }: { icon: ReactNode; label: string; onPress: () => void; busy?: boolean }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.provider, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button" accessibilityLabel={label}>
-      {busy ? <ActivityIndicator color={colors.text} /> : icon}
+      <View style={s.providerIcon}>{busy ? <ActivityIndicator color={colors.text} /> : icon}</View>
       <Text style={s.providerText}>{label}</Text>
-      {trailing}
     </Pressable>
   );
 }
@@ -184,24 +176,24 @@ function Field({ icon, children }: { icon: [Parameters<typeof Icon>[0]['ios'], P
 }
 
 const s = StyleSheet.create({
-  wrap: { alignItems: 'center', paddingHorizontal: 22, paddingTop: 28, gap: 14 },
-  tiles: { flexDirection: 'row', gap: 14, marginBottom: 8 },
+  wrap: { paddingHorizontal: 20, paddingTop: 24, gap: 14 },
   tile: { alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 32, fontWeight: '800', letterSpacing: -0.8, color: colors.text, textAlign: 'center' },
-  body: { fontSize: 15.5, lineHeight: 23, color: colors.muted, textAlign: 'center' },
+  title: { fontSize: 28, fontWeight: '900', letterSpacing: -0.6, color: colors.text },
+  body: { fontSize: 15, lineHeight: 22, color: colors.muted, marginTop: -6 },
   provider: {
-    minHeight: 58,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
     paddingHorizontal: 18,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(255,255,255,0.02)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: colors.card,
   },
-  providerText: { fontSize: 16.5, fontWeight: '600', color: colors.text },
+  providerIcon: { position: 'absolute', left: 14, width: 24, alignItems: 'center' },
+  providerText: { fontSize: 15.5, fontWeight: '700', color: colors.text },
+  web: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
+  webText: { fontSize: 14, fontWeight: '600', color: colors.textDim },
   orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 },
   line: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.18)' },
   or: { fontSize: 12, color: colors.muted },
@@ -232,8 +224,8 @@ const s = StyleSheet.create({
     borderColor: 'rgba(239,68,68,0.3)',
   },
   errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: '#fecaca' },
-  link: { fontSize: 13.5, color: colors.muted, marginTop: 4 },
-  note: { fontSize: 13, lineHeight: 19, color: 'rgba(156,163,175,0.85)', textAlign: 'center', marginTop: 4 },
-  guest: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8 },
+  link: { fontSize: 14, color: colors.muted, textAlign: 'center' },
+  note: { fontSize: 12.5, lineHeight: 18, color: colors.muted, textAlign: 'center' },
+  guest: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 4, paddingVertical: 8 },
   guestText: { fontSize: 14, fontWeight: '600', color: colors.muted },
 });

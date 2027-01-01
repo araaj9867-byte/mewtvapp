@@ -19,6 +19,9 @@ export const colors = {
 export const radius = { sm: 6, md: 12, lg: 16, xl: 22, pill: 999 };
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
+/** One rhythm for every screen: side margin, space between cards, space above a section. */
+export const layout = { gutter: 16, gap: 14, grid: 10, section: 40 };
+
 export const mono = Platform.select({
   ios: 'Menlo',
   android: 'monospace',

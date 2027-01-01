@@ -3,23 +3,42 @@
  * or airing-schedule endpoints, so the Manga, Schedule and Explore tabs and the
  * random-anime button read from here directly.
  */
+import type { MediaItem } from './types';
+
 const ENDPOINT = 'https://graphql.anilist.co';
 
-async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+/** When AniList last said "too many requests" (30 lists a minute): no request goes out before this time. */
+let pausedUntil = 0;
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+async function send(body: string) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query, variables }),
+      body,
       signal: ctrl.signal,
     });
-    const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
-    if (!res.ok || !json.data) throw new Error(json.errors?.[0]?.message || `AniList request failed (${res.status})`);
-    return json.data;
+    return { res, json: (await res.json()) as { data?: unknown; errors?: { message: string }[] } };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  const body = JSON.stringify({ query, variables });
+  for (let tries = 0; ; tries++) {
+    while (pausedUntil > Date.now()) await sleep(pausedUntil - Date.now());
+    const { res, json } = await send(body);
+    if (res.status === 429 && tries < 2) {
+      const wait = Number(res.headers.get('Retry-After')) || 30;
+      pausedUntil = Date.now() + Math.min(wait, 60) * 1000;
+      continue;
+    }
+    if (!res.ok || !json.data) throw new Error(json.errors?.[0]?.message || `AniList request failed (${res.status})`);
+    return json.data as T;
   }
 }
 
@@ -53,10 +72,29 @@ export type AlMangaDetail = AlMedia & {
 
 export type AlAiring = { id: number; airingAt: number; episode: number; media: AlMedia & { isAdult: boolean } };
 
-const MEDIA = `id type title { romaji english native } coverImage { extraLarge large color } bannerImage format status averageScore genres chapters volumes episodes countryOfOrigin startDate { year }`;
+export const MEDIA = `id type title { romaji english native } coverImage { extraLarge large color } bannerImage format status averageScore genres chapters volumes episodes countryOfOrigin startDate { year }`;
 
 export const titleOf = (m: Pick<AlMedia, 'title'>) => m.title.english || m.title.romaji || m.title.native || 'Untitled';
 export const coverOf = (m: Pick<AlMedia, 'coverImage'>) => m.coverImage.extraLarge || m.coverImage.large;
+
+/** Enough of the MewTV shape for the detail page to draw its top half straight away. */
+export function toMediaItem(m: AlMedia): MediaItem {
+  return {
+    id: String(m.id),
+    title: titleOf(m),
+    overview: '',
+    posterUrl: coverOf(m),
+    backdropUrl: m.bannerImage,
+    bannerUrl: m.bannerImage,
+    contentType: m.format === 'MOVIE' ? 'movie' : 'tv',
+    releaseYear: m.startDate?.year ?? null,
+    rating: m.averageScore ? m.averageScore / 10 : 0,
+    genres: m.genres,
+    format: m.format ?? undefined,
+    status: m.status ?? undefined,
+    anilistId: m.id,
+  };
+}
 
 /** AniList descriptions carry a little HTML (<br>, <i>); show them as plain text. */
 export const plain = (html: string | null) =>

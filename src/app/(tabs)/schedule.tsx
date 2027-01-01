@@ -8,11 +8,11 @@ import { AppHeader, useCollapsibleHeader } from '@/components/app-header';
 import { SectionHeading } from '@/components/bits';
 import { ToggleChip } from '@/components/buttons';
 import { PosterCard } from '@/components/cards';
-import { ErrorState, Skeleton } from '@/components/states';
+import { EmptyState, ErrorState, Skeleton } from '@/components/states';
 import { airing, coverOf, titleOf, type AlAiring } from '@/lib/anilist';
 import { useAppMode } from '@/lib/mode';
 import { fetchReleases } from '@/lib/tmdb';
-import { colors, mono, radius, type } from '@/theme';
+import { colors, radius, type } from '@/theme';
 
 const KINDS = [
   { key: 'upcoming', label: 'Upcoming Movies', title: 'Upcoming Movies', sub: 'Arriving soon in theaters' },
@@ -82,10 +82,11 @@ function ReleasesView() {
           key={cols}
           numColumns={cols}
           keyExtractor={(item) => `${item.contentType}-${item.id}`}
-          columnWrapperStyle={{ gap: 10 }}
-          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 14 }}
+          columnWrapperStyle={q.data?.length ? { gap: 10 } : undefined}
+          contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 16 }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.text} />}
-          ListHeaderComponent={<SectionHeading title={meta.title} subtitle={meta.sub} />}
+          ListHeaderComponent={<SectionHeading flush title={meta.title} subtitle={meta.sub} />}
+          ListEmptyComponent={<EmptyState icon={['calendar', 'event_busy']} title="No releases listed" body="Pull down to refresh, or try another tab." />}
           renderItem={({ item }) => <PosterCard item={item} width={cardW} />}
         />
       )}
@@ -140,7 +141,8 @@ function AnimeScheduleView() {
           keyExtractor={(item: AlAiring) => String(item.id)}
           contentContainerStyle={{ padding: 16, paddingTop: hdr.height + 8, paddingBottom: insets.bottom + 84, gap: 10 }}
           refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { q.refetch(); }} tintColor={colors.text} />}
-          ListHeaderComponent={<SectionHeading title="Airing Schedule" subtitle="Episode release times in your timezone" />}
+          ListHeaderComponent={<SectionHeading flush title="Airing Schedule" subtitle="Episode release times in your timezone" />}
+          ListEmptyComponent={<EmptyState icon={['calendar', 'event_busy']} title="Nothing airs on this day" body="Pick another day above to see what’s coming." />}
           renderItem={({ item }: { item: AlAiring }) => (
             <Pressable
               onPress={() => openAl(item.media)}
@@ -189,11 +191,11 @@ const s = StyleSheet.create({
     gap: 12,
     padding: 10,
     borderRadius: radius.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   thumb: { width: 52, height: 74, borderRadius: radius.sm, backgroundColor: colors.surface },
-  time: { fontFamily: mono, fontSize: 13, fontWeight: '700', color: colors.text },
-  cd: { fontFamily: mono, fontSize: 11, color: colors.muted },
+  time: { fontVariant: ['tabular-nums'], fontSize: 14, fontWeight: '700', color: colors.text },
+  cd: { fontVariant: ['tabular-nums'], fontSize: 12, color: colors.muted },
 });

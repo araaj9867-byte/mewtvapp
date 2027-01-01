@@ -18,7 +18,7 @@ import {
   titleOf,
   type AlMedia,
 } from "@/lib/anilist";
-import { colors, mono } from "@/theme";
+import { colors } from "@/theme";
 import { AlRow, formatName } from "@/components/al-cards";
 import { AppHeader, useCollapsibleHeader } from "@/components/app-header";
 import { SectionHeading } from "@/components/bits";
@@ -147,7 +147,6 @@ export default function MangaDetailScreen() {
               <ExpandableText text={plain(m.description)} />
             </View>
           )}
-          <View style={s.ctaRow}>
             <GlassButton
               strong
               label="Read on MangaDex"
@@ -157,13 +156,14 @@ export default function MangaDetailScreen() {
                   `https://mangadex.org/search?q=${encodeURIComponent(m.title.romaji || title)}`,
                 )
               }
-              style={{ flex: 1, paddingHorizontal: 10 }}
+              style={{ alignSelf: "stretch" }}
             />
+          <View style={s.ctaRow}>
             <GlassButton
-              label={saved ? "In library" : "Library"}
+              label={saved ? "In library" : "Add to library"}
               icon={<Icon ios={saved ? "checkmark" : "plus"} md={saved ? "check" : "add"} size={16} />}
               onPress={() => toggleMangaLibrary({ id: m.id, title, cover: coverOf(m), format: m.format ?? null })}
-              style={{ paddingHorizontal: 14 }}
+              style={{ flex: 1 }}
             />
             <GlassButton
               label="AniList"
@@ -171,7 +171,7 @@ export default function MangaDetailScreen() {
                 <Icon ios="arrow.up.right.square" md="open_in_new" size={16} />
               }
               onPress={() => Linking.openURL(m.siteUrl)}
-              style={{ paddingHorizontal: 16 }}
+              style={{ flex: 1 }}
             />
           </View>
           <View style={s.stats}>
@@ -185,7 +185,7 @@ export default function MangaDetailScreen() {
             />
             <Stat
               label="Source"
-              value={(m.source || "ORIGINAL").replace(/_/g, " ")}
+              value={(m.source || "ORIGINAL").replace(/_/g, " ").toLowerCase()}
             />
           </View>
         </View>
@@ -264,7 +264,7 @@ const s = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: "rgba(255,255,255,0.92)",
-    fontFamily: mono,
+    fontVariant: ["tabular-nums"],
   },
   title: {
     fontSize: 26,
@@ -299,7 +299,7 @@ const s = StyleSheet.create({
     fontWeight: "500",
     color: "rgba(255,255,255,0.85)",
   },
-  ctaRow: { flexDirection: "row", gap: 10, alignSelf: "stretch", marginTop: 4 },
+  ctaRow: { flexDirection: "row", gap: 10, alignSelf: "stretch" },
   stats: { flexDirection: "row", gap: 8, alignSelf: "stretch" },
   stat: {
     flex: 1,
@@ -316,7 +316,8 @@ const s = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
     color: colors.text,
-    fontFamily: mono,
+    fontVariant: ["tabular-nums"],
+    textTransform: "capitalize",
   },
   statLabel: { fontSize: 10.5, color: colors.muted },
   char: { width: 92, alignItems: "center", gap: 6 },
@@ -338,7 +339,7 @@ const s = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: "700",
     letterSpacing: 0.8,
-    fontFamily: mono,
+    fontVariant: ["tabular-nums"],
     color: colors.muted,
   },
 });

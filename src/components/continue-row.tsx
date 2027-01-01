@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { detailKey } from "@/lib/api";
 import { removeFromHistory, type HistoryEntry } from "@/lib/history";
-import { colors, mono, radius } from "@/theme";
+import { colors, radius } from "@/theme";
 import { openWatch } from "./hero";
 import { Icon } from "./icon";
 
@@ -97,6 +97,37 @@ export function ContinueRow({ entry }: { entry: HistoryEntry }) {
   );
 }
 
+/** The same entry as a card for a horizontal row. */
+export function ContinueCard({ entry }: { entry: HistoryEntry }) {
+  const isMovie = entry.contentType === "movie" || entry.format === "MOVIE";
+  const where = isMovie ? "Movie" : `S${entry.season} · E${entry.episode}`;
+  const progress = entry.totalEpisodes ? Math.min(1, entry.episode / entry.totalEpisodes) : 0;
+  return (
+    <Pressable
+      onPress={() => openWatch(detailKey(entry), entry.episode, entry.season, entry.id)}
+      style={({ pressed }) => [{ width: 200 }, pressed && { opacity: 0.85 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Resume ${entry.title}, ${where}`}
+    >
+      <View style={[s.thumb, { width: 200, borderRadius: radius.md }]}>
+        <Image source={entry.backdropUrl || entry.posterUrl || undefined} style={StyleSheet.absoluteFill} contentFit="cover" />
+        <View style={s.play}>
+          <Icon ios="play.fill" md="play_arrow" size={16} color="#000" />
+        </View>
+        {progress > 0 && (
+          <View style={s.track}>
+            <View style={[s.fill, { width: `${Math.round(progress * 100)}%` }]} />
+          </View>
+        )}
+      </View>
+      <Text style={[s.title, { marginTop: 8 }]} numberOfLines={1}>
+        {entry.title}
+      </Text>
+      <Text style={[s.ep, { marginTop: 2 }]}>{where}</Text>
+    </Pressable>
+  );
+}
+
 const hair = StyleSheet.hairlineWidth;
 
 const s = StyleSheet.create({
@@ -146,7 +177,7 @@ const s = StyleSheet.create({
   ep: {
     fontSize: 11.5,
     fontWeight: "700",
-    fontFamily: mono,
+    fontVariant: ["tabular-nums"],
     color: colors.textDim,
   },
   when: { fontSize: 11, color: colors.muted },

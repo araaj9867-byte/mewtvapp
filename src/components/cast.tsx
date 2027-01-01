@@ -59,7 +59,7 @@ function CastFigure({ actor }: { actor: CastMember }) {
       </Text>
       {character ? (
         <View style={s.cvRow}>
-          <Text style={s.cv}>CV</Text>
+          {!!actor.characterImage && <Text style={s.cv}>CV</Text>}
           <Text style={s.vaName} numberOfLines={1}>
             {actor.name}
           </Text>

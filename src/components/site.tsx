@@ -3,11 +3,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
-import { colors, mono } from '@/theme';
+import { colors } from '@/theme';
 import { Icon } from './icon';
 import { Wordmark } from './wordmark';
 
-/** Website accent used for "Read More", AutoSkip dots and countdowns. */
+/** Website accent used for AutoSkip dots and countdowns. */
 export const CYAN = '#22d3ee';
 export const PANEL = 'rgba(9,9,11,0.92)'; // tailwind zinc-950/90
 
@@ -55,7 +55,7 @@ export function Pill({ children, monoText, style, textStyle }: { children: React
   return (
     <View style={[s.pill, style]}>
       {typeof children === 'string' || typeof children === 'number' ? (
-        <Text style={[s.pillText, monoText && { fontFamily: mono }, textStyle]}>{children}</Text>
+        <Text style={[s.pillText, monoText && { fontVariant: ['tabular-nums'] }, textStyle]}>{children}</Text>
       ) : (
         children
       )}
@@ -91,7 +91,7 @@ export function GlassButton({
   );
 }
 
-/** 3-line clamp with a cyan "Read More ⌄" toggle (ExpandableOverview). */
+/** 3-line clamp with a "Read more" toggle (ExpandableOverview). */
 export function ExpandableText({ text, lines = 3, style, minLength = 140 }: { text: string; lines?: number; style?: TextStyle; minLength?: number }) {
   const [open, setOpen] = useState(false);
   const long = text.length > minLength;
@@ -102,8 +102,8 @@ export function ExpandableText({ text, lines = 3, style, minLength = 140 }: { te
       </Text>
       {long && (
         <Pressable onPress={() => setOpen((v) => !v)} hitSlop={8} style={s.more} accessibilityRole="button">
-          <Text style={s.moreText}>{open ? 'Show Less' : 'Read More'}</Text>
-          <Icon ios={open ? 'chevron.up' : 'chevron.down'} md={open ? 'expand_less' : 'expand_more'} size={14} color={CYAN} />
+          <Text style={s.moreText}>{open ? 'Show less' : 'Read more'}</Text>
+          <Icon ios={open ? 'chevron.up' : 'chevron.down'} md={open ? 'expand_less' : 'expand_more'} size={14} color={colors.text} />
         </Pressable>
       )}
     </View>
@@ -152,7 +152,7 @@ const s = StyleSheet.create({
   glassText: { color: colors.text, fontSize: 14.5, fontWeight: '600', flexShrink: 1 },
   body: { fontSize: 14.5, lineHeight: 23, color: 'rgba(229,231,235,0.92)' },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  moreText: { fontSize: 12.5, fontWeight: '700', color: CYAN },
+  moreText: { fontSize: 12.5, fontWeight: '700', color: colors.text },
   panel: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)', backgroundColor: PANEL, padding: 12, overflow: 'hidden' },
   rim: { position: 'absolute', top: 0, left: 24, right: 24, height: 1 },
 });
