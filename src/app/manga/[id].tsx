@@ -162,7 +162,7 @@ export default function MangaDetailScreen() {
             <GlassButton
               label={saved ? "In library" : "Add to library"}
               icon={<Icon ios={saved ? "checkmark" : "plus"} md={saved ? "check" : "add"} size={16} />}
-              onPress={() => toggleMangaLibrary({ id: m.id, title, cover: coverOf(m), format: m.format ?? null })}
+              onPress={() => toggleMangaLibrary({ id: m.id, title, cover: coverOf(m), format: m.format ?? null, total: m.chapters })}
               style={{ flex: 1 }}
             />
             <GlassButton

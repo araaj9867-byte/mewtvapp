@@ -1,141 +1,172 @@
-import { getRandomBytes, randomUUID } from 'expo-crypto';
+import { CryptoDigestAlgorithm, CryptoEncoding, digestStringAsync, getRandomBytes, randomUUID } from 'expo-crypto';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { API_BASE } from './api';
+import { ANIME_API_BASE } from './api';
 import { secure } from './secure';
 import { createStore } from './store';
 
-WebBrowser.maybeCompleteAuthSession();
+/**
+ * Signing in with AniList or Google. Both go through mewtv.cc, which already is
+ * a registered app at both: it opens their official page and sends the phone
+ * back here. AniList hands its token straight to the phone; for Google the
+ * phone gets a one-time code and trades it for a MewTV session.
+ */
+export type Provider = 'anilist' | 'google';
+export type Account = {
+  provider: Provider;
+  userId: string;
+  name: string;
+  avatar: string | null;
+  /** The sign-in ran out; ask for it again. */
+  expired?: boolean;
+};
 
-export type Provider = 'mewtv' | 'anilist' | 'mal';
-export type Account = { provider: Provider; userId: string; name: string; avatar: string | null };
-
-export const PROVIDER_NAME: Record<Provider, string> = { mewtv: 'MewTV', anilist: 'AniList', mal: 'MyAnimeList' };
+export const PROVIDER_NAME: Record<Provider, string> = { anilist: 'AniList', google: 'Google' };
 
 const TOKEN_KEY = 'mewtv.auth.token';
-const store = createStore<{ account: Account | null }>('mewtv.account.v1', { account: null });
+const PENDING_KEY = 'mewtv.auth.pending';
+const store = createStore<{ account: Account | null; guest: boolean }>('mewtv.account.v1', { account: null, guest: false });
+// Accounts from the sign-ins that no longer exist.
+{
+  const { account } = store.get();
+  if (account && !PROVIDER_NAME[account.provider]) store.set({ ...store.get(), account: null });
+}
 
+export const getAccount = () => store.get().account;
 export const useAccount = () => store.use().account;
+/** Chose "Continue as guest", so the app stops asking. */
+export function useIsGuest() {
+  const { guest, account } = store.use();
+  return guest && !account;
+}
+export const onAccount = store.subscribe;
+export const continueAsGuest = () => store.set({ account: null, guest: true });
 export const getToken = () => secure.get(TOKEN_KEY);
 
-/** Thrown for setup problems (missing client id) so the screen can explain them. */
-export class AuthSetupError extends Error {}
+export function markExpired() {
+  const { account } = store.get();
+  if (account && !account.expired) store.set({ ...store.get(), account: { ...account, expired: true } });
+}
+
 /** The user closed the sign-in page; not an error worth showing. */
 export class AuthCancelled extends Error {}
 
-function save(account: Account, token: string) {
-  secure.set(TOKEN_KEY, token);
-  store.set({ account });
-}
-
 export async function signOut() {
-  const acc = store.get().account;
+  const account = getAccount();
   const token = getToken();
-  if (acc?.provider === 'mewtv' && token) {
+  if (account?.provider === 'google' && token) {
     // Ends this phone's session on the server, so the token stops working even if it was copied.
-    fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+    fetch(`${ANIME_API_BASE}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
   }
   await secure.remove(TOKEN_KEY);
-  store.set({ account: null });
+  store.set({ account: null, guest: true });
 }
 
-/** Where AniList / MAL send the user back to (mewtv://auth, or the Expo Go URL while developing). */
+/** Where the browser comes back to: mewtv://auth, or the Expo Go address while developing. */
 export const redirectUri = () => Linking.createURL('auth');
 
-function params(url: string) {
-  // AniList returns the token in the #fragment, MAL returns ?code= in the query.
+function paramsOf(url: string) {
+  // AniList answers in the #fragment, Google's code comes in the query.
   const out = new URLSearchParams();
   const hash = url.indexOf('#');
   const query = url.indexOf('?');
-  if (query >= 0) new URLSearchParams(url.slice(query + 1, hash > query ? hash : undefined)).forEach((v, k) => out.set(k, v));
+  if (query >= 0 && (hash < 0 || query < hash)) new URLSearchParams(url.slice(query + 1, hash > query ? hash : undefined)).forEach((v, k) => out.set(k, v));
   if (hash >= 0) new URLSearchParams(url.slice(hash + 1)).forEach((v, k) => out.set(k, v));
   return out;
 }
 
-async function openAuth(url: string) {
-  const res = await WebBrowser.openAuthSessionAsync(url, redirectUri());
-  if (res.type !== 'success') throw new AuthCancelled('Sign-in cancelled');
-  return params(res.url);
-}
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-// ── MewTV website account ──────────────────────────────────────────────
-export async function signInWebsite(identifier: string, password: string) {
-  let res: Response;
+type Pending = { provider: Provider; state: string; verifier: string };
+function readPending(): Pending | null {
   try {
-    res = await fetch(`${API_BASE}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ identifier: identifier.trim(), password }),
-    });
+    const raw = secure.get(PENDING_KEY);
+    return raw ? (JSON.parse(raw) as Pending) : null;
   } catch {
-    throw new Error('Could not reach MewTV server. Please check your internet connection.');
+    return null;
   }
-  const data = (await res.json().catch(() => ({}))) as {
-    token?: string;
-    error?: string;
-    user?: { id?: string | number; _id?: string; username?: string; email?: string; avatar?: string | null };
-  };
-  if (!res.ok || !data.token) throw new Error(data.error || 'Incorrect email/username or password.');
-  const u = data.user ?? {};
-  save({ provider: 'mewtv', userId: String(u.id ?? u._id ?? identifier), name: u.username || identifier.split('@')[0], avatar: u.avatar ?? null }, data.token);
 }
 
-// ── AniList (implicit grant) ───────────────────────────────────────────
-export async function signInAniList() {
-  const clientId = process.env.EXPO_PUBLIC_ANILIST_CLIENT_ID;
-  if (!clientId) throw new AuthSetupError('AniList client ID is not configured. Set EXPO_PUBLIC_ANILIST_CLIENT_ID in .env.');
-  const p = await openAuth(`https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(clientId)}&response_type=token`);
-  const token = p.get('access_token');
-  if (!token) throw new Error(p.get('error_description') || 'AniList did not return a token.');
+/** Opens the provider's own sign-in page and finishes when it comes back. */
+export async function signIn(provider: Provider) {
+  const offline = 'Couldn’t reach MewTV. Check your internet and try again.';
+  const check = await fetch(`${ANIME_API_BASE}/api/auth/app/start?check=1`, { headers: { Accept: 'application/json' } }).catch(() => {
+    throw new Error(offline);
+  });
+  if (check.status === 404) throw new Error('Sign-in isn’t switched on yet. You can keep using MewTV as a guest.');
+  if (!check.ok) throw new Error('Sign-in isn’t working right now. Try again in a few minutes.');
+
+  const verifier = hex(getRandomBytes(32));
+  const state = randomUUID();
+  const challenge = (await digestStringAsync(CryptoDigestAlgorithm.SHA256, verifier, { encoding: CryptoEncoding.BASE64 })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  secure.set(PENDING_KEY, JSON.stringify({ provider, state, verifier } satisfies Pending));
+  const query = new URLSearchParams({ provider, challenge, state, return: redirectUri() });
+  const res = await WebBrowser.openAuthSessionAsync(`${ANIME_API_BASE}/api/auth/app/start?${query.toString()}`, redirectUri());
+  if (res.type === 'success') return finishSignIn(res.url);
+
+  // Android can report "closed" a moment before the link back arrives; that link opens /auth, which finishes it.
+  for (let i = 0; i < 8 && !finishing; i++) await new Promise((done) => setTimeout(done, 200));
+  if (finishing) return finishing;
+  if (getAccount()?.provider === provider && !getAccount()?.expired) return;
+  throw new AuthCancelled('Sign-in cancelled');
+}
+
+let finishing: Promise<void> | null = null;
+
+/** Called with the address the browser came back to. Safe to call twice for one sign-in. */
+export function finishSignIn(url: string): Promise<void> {
+  finishing ??= finish(url).finally(() => {
+    // Kept a moment for the second caller (see signIn).
+    setTimeout(() => (finishing = null), 3000);
+  });
+  return finishing;
+}
+
+async function finish(url: string) {
+  const p = paramsOf(url);
+  const pending = readPending();
+  if (!pending) {
+    if (getAccount()) return; // already done
+    throw new Error('This sign-in has ended. Please start again.');
+  }
+  if (p.get('state') !== pending.state) throw new Error('Couldn’t verify this sign-in. Please start again.');
+  await secure.remove(PENDING_KEY);
+  const error = p.get('error');
+  if (error) {
+    if (/cancel|access_denied/.test(error)) throw new AuthCancelled('Sign-in cancelled');
+    throw new Error(`${PROVIDER_NAME[pending.provider]} sign-in didn’t work. Please try again.`);
+  }
+  const { account, token } = pending.provider === 'anilist' ? await aniListUser(p.get('access_token')) : await googleUser(p.get('code'), pending.verifier);
+  secure.set(TOKEN_KEY, token);
+  store.set({ account, guest: false });
+}
+
+async function aniListUser(token: string | null): Promise<{ account: Account; token: string }> {
+  if (!token) throw new Error('AniList didn’t finish the sign-in. Please try again.');
   const res = await fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ query: '{ Viewer { id name avatar { large } } }' }),
   });
-  const json = (await res.json()) as { data?: { Viewer: { id: number; name: string; avatar: { large: string | null } } } };
+  const json = (await res.json().catch(() => ({}))) as { data?: { Viewer: { id: number; name: string; avatar: { large: string | null } | null } | null } };
   const v = json.data?.Viewer;
-  if (!v) throw new Error('Failed to load AniList profile.');
-  save({ provider: 'anilist', userId: String(v.id), name: v.name, avatar: v.avatar.large }, token);
+  if (!v) throw new Error(res.status === 429 ? 'AniList is busy. Wait a minute and try again.' : 'Couldn’t load your AniList profile. Please try again.');
+  return { account: { provider: 'anilist', userId: String(v.id), name: v.name, avatar: v.avatar?.large ?? null }, token };
 }
 
-// ── MyAnimeList (authorization code + PKCE) ────────────────────────────
-function base64url(bytes: Uint8Array) {
-  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-    out += abc[(n >> 18) & 63] + abc[(n >> 12) & 63];
-    if (i + 1 < bytes.length) out += abc[(n >> 6) & 63];
-    if (i + 2 < bytes.length) out += abc[n & 63];
-  }
-  return out;
-}
-
-export async function signInMal() {
-  const clientId = process.env.EXPO_PUBLIC_MAL_CLIENT_ID;
-  if (!clientId) throw new AuthSetupError('MyAnimeList client ID is not configured. Set EXPO_PUBLIC_MAL_CLIENT_ID in .env.');
-  const verifier = base64url(getRandomBytes(48)); // MAL only supports the "plain" challenge
-  const state = randomUUID();
-  const redirect = redirectUri();
-  const p = await openAuth(
-    `https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}&code_challenge=${verifier}&code_challenge_method=plain&state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,
-  );
-  if (p.get('state') !== state) throw new Error('Could not verify sign-in. Please try again.');
-  const code = p.get('code');
-  if (!code) throw new Error(p.get('error_description') || 'MyAnimeList did not return an auth code.');
-  const body = new URLSearchParams({ client_id: clientId, grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect });
-  const tokRes = await fetch('https://myanimelist.net/v1/oauth2/token', {
+async function googleUser(code: string | null, verifier: string): Promise<{ account: Account; token: string }> {
+  const failed = new Error('Google sign-in didn’t finish. Please try again.');
+  if (!code) throw failed;
+  const res = await fetch(`${ANIME_API_BASE}/api/auth/app/token`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ code, verifier }),
   });
-  const tok = (await tokRes.json()) as { access_token?: string; error?: string; message?: string };
-  if (!tok.access_token) throw new Error(tok.message || tok.error || 'Failed to get MyAnimeList token.');
-  const me = (await (await fetch('https://api.myanimelist.net/v2/users/@me?fields=picture', { headers: { Authorization: `Bearer ${tok.access_token}` } })).json()) as {
-    id?: number;
-    name?: string;
-    picture?: string;
-  };
-  if (!me.id) throw new Error('Failed to load MyAnimeList profile.');
-  save({ provider: 'mal', userId: String(me.id), name: me.name ?? 'MAL user', avatar: me.picture ?? null }, tok.access_token);
+  const { token } = (await res.json().catch(() => ({}))) as { token?: string };
+  if (!res.ok || !token) throw failed;
+  const me = await fetch(`${ANIME_API_BASE}/api/auth/me`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } });
+  const { user } = (await me.json().catch(() => ({}))) as { user?: { id: string; displayName?: string | null; username?: string | null; avatar?: string | null } | null };
+  if (!user) throw failed;
+  const avatar = user.avatar ? (user.avatar.startsWith('http') ? user.avatar : `${ANIME_API_BASE}${user.avatar}`) : null;
+  return { account: { provider: 'google', userId: String(user.id), name: user.displayName || user.username || 'MewTV user', avatar }, token };
 }

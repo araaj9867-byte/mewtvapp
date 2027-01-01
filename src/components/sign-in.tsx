@@ -1,231 +1,109 @@
-import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { API_BASE } from '@/lib/api';
-import { AuthCancelled, AuthSetupError, signInAniList, signInMal, signInWebsite, type Provider } from '@/lib/auth';
+import { AuthCancelled, signIn, type Provider } from '@/lib/auth';
 import { colors, radius } from '@/theme';
+import { AniListMark, GoogleMark } from './brand-marks';
 import { Icon } from './icon';
 
-const ANILIST_BG = '#152232';
-const ANILIST_BLUE = '#02a9ff';
-const MAL_BLUE = '#2e51a2';
-
-/** Small brand tiles drawn in code (no logo images bundled). */
-export function AniListTile({ size }: { size: number }) {
-  return (
-    <View style={[s.tile, { width: size, height: size, borderRadius: size * 0.24, backgroundColor: ANILIST_BG }]}>
-      <Text style={{ fontSize: size * 0.5, fontWeight: '900', color: '#fff', letterSpacing: -size * 0.03 }}>
-        A<Text style={{ color: ANILIST_BLUE }}>L</Text>
-      </Text>
-    </View>
-  );
-}
-
-export function MalTile({ size }: { size: number }) {
-  return (
-    <View style={[s.tile, { width: size, height: size, borderRadius: size * 0.24, backgroundColor: MAL_BLUE }]}>
-      <Text style={{ fontSize: size * 0.3, fontWeight: '900', color: '#fff', letterSpacing: -size * 0.01 }}>MAL</Text>
-    </View>
-  );
-}
-
-function MewTile({ size }: { size: number }) {
-  return (
-    <View style={[s.tile, { width: size, height: size, borderRadius: size * 0.24, backgroundColor: '#0c0c0e', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' }]}>
-      <Image source={require('@/assets/images/splash-icon.png')} style={{ width: size * 0.6, height: size * 0.6 }} contentFit="contain" />
-    </View>
-  );
-}
-
-/**
- * Shown when nobody is signed in and the account button is tapped:
- * AniList / MyAnimeList (official sign-in page) or a MewTV website account.
- */
-export function SignIn({ onGuest }: { onGuest: () => void }) {
-  const insets = useSafeAreaInsets();
+/** Runs a sign-in and keeps what the buttons need to show. */
+export function useSignIn(onDone?: () => void) {
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-
-  const run = async (provider: Provider, fn: () => Promise<void>) => {
+  const start = async (provider: Provider) => {
     if (busy) return;
     setBusy(provider);
     setError(null);
     try {
-      await fn();
+      await signIn(provider);
+      onDone?.();
     } catch (e) {
-      if (!(e instanceof AuthCancelled)) setError(e instanceof AuthSetupError || e instanceof Error ? e.message : 'Sign-in failed. Please try again.');
+      if (!(e instanceof AuthCancelled)) setError(e instanceof Error && !(e instanceof TypeError) ? e.message : 'Couldn’t reach the sign-in service. Check your internet and try again.');
     } finally {
       setBusy(null);
     }
   };
+  return { busy, error, start };
+}
 
-  const submit = () => {
-    if (!identifier.trim() || !password) return setError('Enter your email or username and your password.');
-    void run('mewtv', () => signInWebsite(identifier, password));
-  };
-
+/** The two ways to sign in, and the guest way around it. */
+export function SignIn({ onGuest, onDone }: { onGuest: () => void; onDone?: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { busy, error, start } = useSignIn(onDone);
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
-        <Text style={s.title}>Sign in to sync</Text>
-        <Text style={s.body}>
-          Connect AniList or MyAnimeList, or use your MewTV account. One sign-in covers both anime and manga.
+    <ScrollView contentContainerStyle={[s.wrap, { paddingBottom: insets.bottom + 28 }]}>
+      <View style={s.intro}>
+        <Text style={s.title} accessibilityRole="header">
+          Save your library
         </Text>
+        <Text style={s.body}>Sign in so your lists are safe when you change phones, and the same everywhere you watch.</Text>
+      </View>
 
-        <View style={{ alignSelf: 'stretch', gap: 12, marginTop: 8 }}>
-          <ProviderButton icon={<AniListTile size={24} />} label="Continue with AniList" busy={busy === 'anilist'} onPress={() => run('anilist', signInAniList)} />
-          <ProviderButton icon={<MalTile size={24} />} label="Continue with MyAnimeList" busy={busy === 'mal'} onPress={() => run('mal', signInMal)} />
-
-          <View style={s.orRow}>
-            <View style={s.line} />
-            <Text style={s.or}>or</Text>
-            <View style={s.line} />
-          </View>
-
-          {!showForm ? (
-            <ProviderButton icon={<MewTile size={24} />} label="Continue with MewTV" onPress={() => setShowForm(true)} />
-          ) : (
-            <View style={s.form}>
-              <Field icon={['person', 'person_outline']}>
-                <TextInput
-                  value={identifier}
-                  onChangeText={setIdentifier}
-                  placeholder="Email or username"
-                  placeholderTextColor={colors.muted}
-                  style={s.input}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="username"
-                  textContentType="username"
-                  returnKeyType="next"
-                  autoFocus
-                />
-              </Field>
-              <Field icon={['lock', 'lock_outline']}>
-                <TextInput
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Password"
-                  placeholderTextColor={colors.muted}
-                  style={s.input}
-                  secureTextEntry
-                  autoComplete="current-password"
-                  textContentType="password"
-                  returnKeyType="go"
-                  onSubmitEditing={submit}
-                />
-              </Field>
-              <Pressable onPress={submit} disabled={!!busy} style={({ pressed }) => [s.primary, (pressed || !!busy) && { opacity: 0.85 }]} accessibilityRole="button">
-                {busy === 'mewtv' ? <ActivityIndicator color="#000" /> : <Text style={s.primaryText}>Sign in</Text>}
-              </Pressable>
-            </View>
-          )}
-
-          <Pressable onPress={() => Linking.openURL(`${API_BASE}/login`)} hitSlop={4} style={({ pressed }) => [s.web, pressed && { opacity: 0.7 }]} accessibilityRole="link">
-            <Text style={s.webText}>Sign in on the website instead</Text>
-            <Icon ios="arrow.up.right" md="open_in_new" size={15} color={colors.textDim} />
-          </Pressable>
-        </View>
-
-        {!!error && (
-          <View style={s.error}>
-            <Icon ios="exclamationmark.triangle.fill" md="error" size={16} color="#fca5a5" />
-            <Text style={s.errorText}>{error}</Text>
-          </View>
-        )}
-
-        <Pressable onPress={() => Linking.openURL(`${API_BASE}/register`)} hitSlop={8} accessibilityRole="link">
-          <Text style={s.link}>
-            New to MewTV? <Text style={{ color: colors.text, fontWeight: '700' }}>Create an account</Text>
-          </Text>
-        </Pressable>
-
-        <Text style={s.note}>
-          You sign in on the official AniList or MyAnimeList page inside the app. MewTV receives a sign-in code, not your password.
-        </Text>
-
-        <Pressable onPress={onGuest} hitSlop={8} style={s.guest} accessibilityRole="button">
+      <View style={{ gap: 12 }}>
+        <ProviderButton mark={<AniListMark size={24} />} label="Continue with AniList" hint="Syncs your anime and manga lists" busy={busy === 'anilist'} disabled={!!busy} onPress={() => start('anilist')} />
+        <ProviderButton mark={<GoogleMark size={22} />} label="Continue with Google" hint="Syncs your anime and history" busy={busy === 'google'} disabled={!!busy} onPress={() => start('google')} />
+        <ErrorNote text={error} />
+        <Pressable onPress={onGuest} disabled={!!busy} style={({ pressed }) => [s.guest, pressed && { opacity: 0.7 }]} accessibilityRole="button">
           <Text style={s.guestText}>Continue as guest</Text>
-          <Icon ios="chevron.right" md="chevron_right" size={14} color={colors.muted} />
         </Pressable>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </View>
+
+      <Text style={s.note}>You sign in on AniList’s or Google’s own page, so MewTV never sees your password. Movies, series and downloads stay on this phone.</Text>
+    </ScrollView>
   );
 }
 
-function ProviderButton({ icon, label, onPress, busy }: { icon: ReactNode; label: string; onPress: () => void; busy?: boolean }) {
+export function ErrorNote({ text }: { text: string | null }) {
+  if (!text) return null;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.provider, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button" accessibilityLabel={label}>
-      <View style={s.providerIcon}>{busy ? <ActivityIndicator color={colors.text} /> : icon}</View>
-      <Text style={s.providerText}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Field({ icon, children }: { icon: [Parameters<typeof Icon>[0]['ios'], Parameters<typeof Icon>[0]['md']]; children: ReactNode }) {
-  return (
-    <View style={s.field}>
-      <Icon ios={icon[0]} md={icon[1]} size={18} color={colors.muted} />
-      {children}
+    <View style={s.error} accessibilityRole="alert">
+      <Icon ios="exclamationmark.triangle.fill" md="error" size={18} color="#fca5a5" />
+      <Text style={s.errorText}>{text}</Text>
     </View>
   );
 }
 
+function ProviderButton({ mark, label, hint, onPress, busy, disabled }: { mark: ReactNode; label: string; hint: string; onPress: () => void; busy: boolean; disabled: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [s.provider, pressed && { backgroundColor: colors.cardHigh }, disabled && !busy && { opacity: 0.5 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${hint}`}
+      accessibilityState={{ busy, disabled }}>
+      <View style={s.mark}>{busy ? <ActivityIndicator color={colors.text} /> : mark}</View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={s.providerText}>{label}</Text>
+        <Text style={s.hint}>{hint}</Text>
+      </View>
+      <Icon ios="chevron.right" md="chevron_right" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
-  wrap: { paddingHorizontal: 20, paddingTop: 24, gap: 14 },
-  tile: { alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 28, fontWeight: '900', letterSpacing: -0.6, color: colors.text },
-  body: { fontSize: 15, lineHeight: 22, color: colors.muted, marginTop: -6 },
+  wrap: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingTop: 12, gap: 28 },
+  intro: { gap: 10 },
+  title: { fontSize: 30, lineHeight: 35, fontWeight: '900', letterSpacing: -0.7, color: colors.text },
+  body: { fontSize: 15, lineHeight: 22, color: colors.textDim },
   provider: {
-    minHeight: 52,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 18,
-    borderRadius: radius.md,
+    gap: 14,
+    paddingHorizontal: 16,
+    borderRadius: radius.lg,
     backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.16)',
   },
-  providerIcon: { position: 'absolute', left: 14, width: 24, alignItems: 'center' },
-  providerText: { fontSize: 15.5, fontWeight: '700', color: colors.text },
-  web: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
-  webText: { fontSize: 14, fontWeight: '600', color: colors.textDim },
-  orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 },
-  line: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.18)' },
-  or: { fontSize: 12, color: colors.muted },
-  form: { gap: 10 },
-  field: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-  },
-  input: { flex: 1, height: '100%', fontSize: 15.5, color: colors.text },
-  primary: { height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text },
-  primaryText: { fontSize: 16, fontWeight: '800', color: '#000' },
-  error: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'flex-start',
-    padding: 12,
-    borderRadius: radius.md,
-    backgroundColor: 'rgba(239,68,68,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.3)',
-  },
-  errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: '#fecaca' },
-  link: { fontSize: 14, color: colors.muted, textAlign: 'center' },
-  note: { fontSize: 12.5, lineHeight: 18, color: colors.muted, textAlign: 'center' },
-  guest: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 4, paddingVertical: 8 },
-  guestText: { fontSize: 14, fontWeight: '600', color: colors.muted },
+  mark: { width: 28, alignItems: 'center' },
+  providerText: { fontSize: 16, fontWeight: '700', color: colors.text },
+  hint: { fontSize: 12.5, color: colors.muted },
+  guest: { height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
+  guestText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  error: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: radius.md, backgroundColor: 'rgba(239,68,68,0.12)' },
+  errorText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: '#fecaca' },
+  note: { fontSize: 12.5, lineHeight: 18, color: colors.muted },
 });

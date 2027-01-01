@@ -44,15 +44,14 @@ the glyph in `scripts/make-icons.js` and run `node scripts/make-icons.js` to re-
 
 ## Sign-in
 
-The account button opens a sign-in screen with three options. Tokens are kept in the phone's keychain/keystore (`expo-secure-store`).
+The profile icon opens a sign-in screen with AniList, Google and "Continue as guest". Nothing has to be set up in this
+project: the app opens `https://mewtv.cc/api/auth/app/start`, and the website (which has the AniList and Google clients)
+sends the browser back to `mewtv://auth`, or to `exp://<your-ip>:<port>/--/auth` in Expo Go. The website needs its
+`/api/auth/app/*` routes deployed; until then the app says sign-in isn't switched on.
 
-- **MewTV account**: email/username + password, sent to the website's `/api/auth/login`. Needs the website backend running.
-- **AniList**: create a client at https://anilist.co/settings/developer and put its ID in `.env` as `EXPO_PUBLIC_ANILIST_CLIENT_ID`.
-- **MyAnimeList**: create an app (type "Android" or "iOS") at https://myanimelist.net/apiconfig and put its ID in `.env` as `EXPO_PUBLIC_MAL_CLIENT_ID`.
+- **AniList**: anime and manga lists sync straight between the phone and AniList.
+- **Google**: a MewTV account. Anime list and anime history sync with mewtv.cc; manga stays on the phone.
+- **Guest**: everything stays on the phone.
 
-Redirect URL to register on both sites:
-
-- Installed APK / iOS build: `mewtv://auth`
-- Expo Go while developing: the `exp://<your-ip>:<port>/--/auth` address printed by `Linking.createURL('auth')` (it changes with your IP, so register it again if needed).
-
-Restart `npx expo start` after editing `.env`.
+Movies, series and downloads are never sent anywhere. Removing a synced title in the app also removes it from the
+account. Tokens are kept in the phone's keychain/keystore (`expo-secure-store`).

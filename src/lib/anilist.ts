@@ -11,13 +11,13 @@ const ENDPOINT = 'https://graphql.anilist.co';
 let pausedUntil = 0;
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-async function send(body: string) {
+async function send(body: string, token?: string) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
     const res = await fetch(ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body,
       signal: ctrl.signal,
     });
@@ -27,17 +27,30 @@ async function send(body: string) {
   }
 }
 
-export async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+/** AniList's own answer when it refuses a request; `status` 401 means the sign-in ran out. */
+export class AniListError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export async function gql<T>(query: string, variables: Record<string, unknown> = {}, token?: string): Promise<T> {
   const body = JSON.stringify({ query, variables });
   for (let tries = 0; ; tries++) {
     while (pausedUntil > Date.now()) await sleep(pausedUntil - Date.now());
-    const { res, json } = await send(body);
+    const { res, json } = await send(body, token);
     if (res.status === 429 && tries < 2) {
       const wait = Number(res.headers.get('Retry-After')) || 30;
       pausedUntil = Date.now() + Math.min(wait, 60) * 1000;
       continue;
     }
-    if (!res.ok || !json.data) throw new Error(json.errors?.[0]?.message || `AniList request failed (${res.status})`);
+    if (!res.ok || !json.data) {
+      const message = json.errors?.[0]?.message || `AniList request failed (${res.status})`;
+      throw new AniListError(message, /invalid token|unauthorized/i.test(message) ? 401 : res.status);
+    }
     return json.data as T;
   }
 }

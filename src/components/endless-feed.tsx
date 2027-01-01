@@ -6,7 +6,7 @@ import { ActivityIndicator, Animated, FlatList, Platform, Pressable, RefreshCont
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchAnimeSimilar } from '@/lib/anime-themes';
 import { todaySeed, type Feed, type FeedPage, type Section, type Theme } from '@/lib/feed';
-import { useHistory, type HistoryEntry } from '@/lib/history';
+import { useHistory } from '@/lib/history';
 import { fetchTmdbSimilar } from '@/lib/tmdb-themes';
 import type { MediaItem } from '@/lib/types';
 import { colors, layout, radius } from '@/theme';
@@ -228,7 +228,7 @@ export function EndlessFeed({
 /** What you started, and titles like the last one. Empty until something was watched. */
 export function ForYou({ kind }: { kind: 'anime' | 'series' | 'movies' }) {
   const history = useHistory();
-  const started = history.filter((e) => (kind === 'anime' ? !isTmdb(e) : isTmdb(e) && (kind === 'movies' || e.contentType === 'tv'))).slice(0, 12);
+  const started = history.filter((e) => (kind === 'anime' ? e.side === 'anime' : e.side === 'movies' && (kind === 'movies' || e.contentType === 'tv'))).slice(0, 12);
   const last = started[0];
   const similar = useQuery({
     queryKey: ['similar', kind === 'anime', last?.contentType, last?.id],
@@ -251,9 +251,6 @@ export function ForYou({ kind }: { kind: 'anime' | 'series' | 'movies' }) {
     </>
   );
 }
-
-/** Both sides of the app share one history; films and series have slugs like "tv-1399". */
-const isTmdb = (e: HistoryEntry) => /^(movie|tv)-\d+$/.test(e.slug ?? '');
 
 type FeedRowProps = { row: Row; width: number; cardW: number; word: { one: string; many: string }; genres?: readonly string[]; chips: Theme[] };
 

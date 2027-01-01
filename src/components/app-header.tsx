@@ -84,7 +84,6 @@ export function AppHeader({ back, collapse, title, subtitle, plain, children }: 
           </Pressable>
         )}
         <View style={{ flex: 1, minWidth: 4 }} />
-        {!back && !title && <LiveButton compact={compact} />}
         {!back && !title && <ModeSwitch compact={compact} />}
         {!title && !plain && <RandomButton compact={compact} />}
         {!plain && <AccountButton compact={compact} />}
@@ -105,20 +104,6 @@ function SquareButton({ onPress, label, icon, busy, compact }: { onPress: () => 
   return (
     <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [s.square, compact && s.squareCompact, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
       {busy ? <ActivityIndicator size="small" color={colors.text} /> : icon}
-    </Pressable>
-  );
-}
-
-function LiveButton({ compact }: { compact?: boolean }) {
-  return (
-    <Pressable
-      onPress={() => router.push('/live')}
-      hitSlop={4}
-      style={({ pressed }) => [s.liveBtn, compact && s.liveBtnCompact, pressed && s.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel="Live Sports">
-      <View style={s.liveDot} />
-      <Text style={[s.liveTxt, compact && { fontSize: 10 }]}>LIVE</Text>
     </Pressable>
   );
 }
@@ -174,18 +159,38 @@ function RandomButton({ compact }: { compact?: boolean }) {
   return <SquareButton compact={compact} onPress={roll} busy={busy} label={mode === 'movies' ? 'Open a random movie' : 'Open a random anime'} icon={<Icon ios="shuffle" md="shuffle" size={compact ? 17 : 19} />} />;
 }
 
+/** Your photo (or first letter) in a circle; a dot asks you to sign in again. */
 function AccountButton({ compact }: { compact?: boolean }) {
   const account = useAccount();
+  const size = compact ? 36 : 40;
   return (
-    <Pressable onPress={() => router.push('/account')} hitSlop={4} style={({ pressed }) => [s.square, compact && s.squareCompact, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={account ? `Account: ${account.name}` : 'Sign in'}>
-      {account?.avatar ? (
-        <Image source={account.avatar} style={s.avatarImg} contentFit="cover" />
-      ) : account ? (
-        <Text style={s.initial}>{account.name.trim()[0]?.toUpperCase() ?? '?'}</Text>
-      ) : (
-        <Icon ios="person" md="person_outline" size={compact ? 18 : 20} />
-      )}
+    <Pressable
+      onPress={() => router.push('/account')}
+      hitSlop={6}
+      style={({ pressed }) => pressed && s.pressed}
+      accessibilityRole="button"
+      accessibilityLabel={account ? `Profile: ${account.name}${account.expired ? '. Sign in again' : ''}` : 'Profile and sign in'}>
+      <Avatar size={size} />
+      {account?.expired && <View style={s.alert} />}
     </Pressable>
+  );
+}
+
+/** The signed-in person's picture, or a plain figure for a guest. */
+export function Avatar({ size }: { size: number }) {
+  const account = useAccount();
+  const [failed, setFailed] = useState<string | null>(null);
+  const photo = account?.avatar && account.avatar !== failed ? account.avatar : null;
+  return (
+    <View style={[s.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
+      {photo ? (
+        <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => setFailed(photo)} />
+      ) : account ? (
+        <Text style={{ fontSize: size * 0.42, fontWeight: '800', color: colors.text }}>{account.name.trim()[0]?.toUpperCase() ?? '?'}</Text>
+      ) : (
+        <Icon ios="person.fill" md="person" size={size * 0.55} color={colors.textDim} />
+      )}
+    </View>
   );
 }
 
@@ -217,23 +222,9 @@ const s = StyleSheet.create({
     height: 36,
     borderRadius: 10,
   },
-  avatarImg: { width: '100%', height: '100%' },
-  initial: { fontSize: 16, fontWeight: '800', color: colors.text },
+  avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.cardHigh, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },
+  alert: { position: 'absolute', top: -1, right: -1, width: 12, height: 12, borderRadius: 6, backgroundColor: '#f87171', borderWidth: 2, borderColor: colors.bg },
   pressed: { opacity: 0.7, transform: [{ scale: 0.95 }] },
-  liveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    height: 36,
-    borderRadius: 999,
-    backgroundColor: 'rgba(239,68,68,0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.4)',
-  },
-  liveBtnCompact: { paddingHorizontal: 7, height: 32, gap: 4 },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#ef4444' },
-  liveTxt: { fontSize: 11, fontWeight: '800', color: '#fca5a5', letterSpacing: 0.4 },
   modePill: {
     flexDirection: 'row',
     alignItems: 'center',

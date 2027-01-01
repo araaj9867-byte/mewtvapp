@@ -9,6 +9,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { BottomBar } from '@/components/bottom-bar';
 import { Intro } from '@/components/intro';
 import { UpdatePrompt } from '@/components/update-prompt';
+import { useAutoSync } from '@/lib/sync';
 import { colors } from '@/theme';
 
 // Keep the native splash up until the intro's first frame (which matches it) is ready.
@@ -27,6 +28,7 @@ const theme = {
 };
 
 export default function RootLayout() {
+  useAutoSync();
   // The wordmark's font. The native splash stays up until the intro starts,
   // and the intro waits for the font (or gives up on it if it fails).
   const [fontsLoaded, fontError] = useFonts({ Fredoka_700Bold });
@@ -45,6 +47,7 @@ export default function RootLayout() {
               <Stack.Screen name="manga/[id]" />
               <Stack.Screen name="browse/[kind]/[key]" />
               <Stack.Screen name="history" />
+              <Stack.Screen name="auth" options={{ animation: 'none' }} />
               <Stack.Screen name="account" options={{ animation: 'slide_from_bottom' }} />
             </Stack>
           </AboveBottomBar>

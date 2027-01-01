@@ -1,21 +1,24 @@
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { absolute, api, API_BASE } from '@/lib/api';
-import { PROVIDER_NAME, signOut, useAccount } from '@/lib/auth';
+import { absolute, ANIME_API_BASE, api } from '@/lib/api';
+import { continueAsGuest, PROVIDER_NAME, useAccount, useIsGuest } from '@/lib/auth';
 import { confirmAction } from '@/lib/confirm';
 import { clearHistory, useHistory } from '@/lib/history';
 import { setPref, usePrefs } from '@/lib/prefs';
+import { useMangaLibrary } from '@/lib/manga-library';
+import { leaveAccount, syncNow, useSync } from '@/lib/sync';
 import { useWatchlist } from '@/lib/watchlist';
 import { colors, radius } from '@/theme';
-import { AppHeader } from '@/components/app-header';
+import { AppHeader, Avatar } from '@/components/app-header';
+import { AniListMark, GoogleMark } from '@/components/brand-marks';
+import { PillButton } from '@/components/buttons';
+import { ago } from '@/components/continue-row';
 import { Icon } from '@/components/icon';
-import { SignIn } from '@/components/sign-in';
+import { ErrorNote, SignIn, useSignIn } from '@/components/sign-in';
 import { compareVersions } from '@/components/update-prompt';
 import { Wordmark } from '@/components/wordmark';
 
@@ -31,14 +34,16 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const prefs = usePrefs();
   const account = useAccount();
-  const [guest, setGuest] = useState(false);
+  const guest = useIsGuest();
+  const [choosing, setChoosing] = useState(false); // a guest who tapped Sign in
+  const sync = useSync();
+  const again = useSignIn();
+  const [leaving, setLeaving] = useState(false);
+  const manga = useMangaLibrary();
   const history = useHistory();
   const watchlist = useWatchlist();
   const [name, setName] = useState(prefs.name);
   const [checking, setChecking] = useState(false);
-  const displayName = account?.name ?? prefs.name;
-  const initial = displayName.trim()[0]?.toUpperCase();
-  const episodes = history.reduce((n, e) => n + e.episode, 0);
 
   const checkUpdate = async () => {
     setChecking(true);
@@ -56,76 +61,94 @@ export default function AccountScreen() {
     }
   };
 
-  // Nobody signed in: show the sign-in options first.
-  if (!account && !guest)
+  // Nobody signed in, and not a guest by choice: the sign-in options come first.
+  if (!account && (!guest || choosing))
     return (
       <View style={s.root}>
-        <AppHeader back plain title="Account" />
-        <SignIn onGuest={() => setGuest(true)} />
+        <AppHeader back plain />
+        <SignIn
+          onGuest={() => {
+            continueAsGuest();
+            setChoosing(false);
+          }}
+          onDone={() => setChoosing(false)}
+        />
       </View>
+    );
+
+  const provider = account && PROVIDER_NAME[account.provider];
+  const askSignOut = () =>
+    confirmAction(
+      'Sign out?',
+      `Titles from your ${account?.provider === 'google' ? 'MewTV' : 'AniList'} account leave this phone and stay safe in the account. Movies, series and downloads stay here.`,
+      'Sign out',
+      () => {
+        setLeaving(true);
+        void leaveAccount().finally(() => setLeaving(false));
+      },
     );
 
   return (
     <View style={s.root}>
-      <AppHeader back plain title="Account" />
+      <AppHeader back plain title="Profile" />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 24 }} keyboardShouldPersistTaps="handled">
         {/* Profile */}
         <View style={s.profile}>
-          <LinearGradient colors={['#52525b', '#18181b']} style={s.bigAvatar}>
-            {account?.avatar ? (
-              <Image source={account.avatar} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : initial ? (
-              <Text style={s.bigInitial}>{initial}</Text>
-            ) : (
-              <Icon ios="person.fill" md="person" size={38} color="#e5e7eb" />
-            )}
-          </LinearGradient>
+          <Avatar size={84} />
           {account ? (
             <>
-              <Text style={s.nameText}>{account.name}</Text>
-              <View style={s.guest}>
-                <View style={[s.dot, { backgroundColor: '#4ade80' }]} />
-                <Text style={s.guestText}>Signed in with {PROVIDER_NAME[account.provider]}</Text>
+              <Text style={s.nameText} numberOfLines={1}>
+                {account.name}
+              </Text>
+              <View style={s.via}>
+                {account.provider === 'anilist' ? <AniListMark size={15} /> : <GoogleMark size={14} />}
+                <Text style={s.viaText}>Signed in with {provider}</Text>
               </View>
-              <Pressable
-                onPress={() => confirmAction('Sign out?', `You will be signed out of ${PROVIDER_NAME[account.provider]}. Your library stays on this phone.`, 'Sign out', () => void signOut())}
-                style={({ pressed }) => [s.signOut, pressed && { opacity: 0.85 }]}
-                accessibilityRole="button">
-                <Icon ios="rectangle.portrait.and.arrow.right" md="logout" size={16} color="#fca5a5" />
-                <Text style={s.signOutText}>Sign out</Text>
-              </Pressable>
             </>
           ) : (
             <>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            onEndEditing={() => setPref('name', name.trim())}
-            onBlur={() => setPref('name', name.trim())}
-            placeholder="Add your name"
-            placeholderTextColor={colors.muted}
-            style={s.nameInput}
-            maxLength={24}
-            returnKeyType="done"
-            accessibilityLabel="Display name"
-          />
-          <View style={s.guest}>
-            <Text style={s.guestText}>Guest · saved on this device</Text>
-          </View>
-          <Pressable onPress={() => setGuest(false)} style={({ pressed }) => [s.signIn, pressed && { opacity: 0.85 }]} accessibilityRole="button">
-            <Icon ios="person.crop.circle.badge.plus" md="login" size={17} color="#000" />
-            <Text style={s.signInText}>Sign in to sync</Text>
-          </Pressable>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                onEndEditing={() => setPref('name', name.trim())}
+                onBlur={() => setPref('name', name.trim())}
+                placeholder="Add your name"
+                placeholderTextColor={colors.muted}
+                style={s.nameInput}
+                maxLength={24}
+                returnKeyType="done"
+                accessibilityLabel="Display name"
+              />
+              <Text style={s.viaText}>Guest. Everything is saved on this phone only.</Text>
+              <PillButton label="Sign in to sync" onPress={() => setChoosing(true)} style={{ marginTop: 8, height: 44 }} />
             </>
           )}
         </View>
 
+        {account?.expired && (
+          <View style={{ gap: 12 }}>
+            <Text style={s.expired}>Your {provider} sign-in ran out. Your lists are still here, but changes aren’t sent until you sign in again.</Text>
+            <PillButton label={again.busy ? 'Opening…' : `Sign in with ${provider} again`} disabled={!!again.busy} onPress={() => again.start(account.provider)} />
+            <ErrorNote text={again.error} />
+          </View>
+        )}
+
         {/* Stats */}
         <View style={s.stats}>
-          <Stat value={watchlist.length} label="Watchlist" onPress={() => router.navigate('/library')} />
-          <Stat value={history.length} label="Titles started" onPress={() => router.push('/history')} />
-          <Stat value={episodes} label="Episodes" />
+          <Stat value={watchlist.filter((i) => i.side === 'movies').length} label="Watchlist" />
+          <Stat value={watchlist.filter((i) => i.side === 'anime').length} label="Anime" />
+          <Stat value={manga.length} label="Manga" />
+          <Stat value={history.length} label="Watched" />
         </View>
+
+        {account && !account.expired && (
+          <Section title="Sync">
+            <Row icon={['arrow.triangle.2.circlepath', 'sync']} label={sync.busy ? 'Syncing…' : 'Sync now'} onPress={sync.busy ? undefined : () => void syncNow()}>
+              {sync.busy ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={s.value}>{sync.problem === 'offline' ? 'No internet' : sync.problem ? 'Didn’t work' : sync.at ? ago(sync.at) : 'Not yet'}</Text>}
+            </Row>
+            <Row icon={['rectangle.portrait.and.arrow.right', 'logout']} label={leaving ? 'Signing out…' : 'Sign out'} danger last onPress={leaving ? undefined : askSignOut} />
+          </Section>
+        )}
 
         {/* Player defaults */}
         <Section title="Playback">
@@ -145,12 +168,14 @@ export default function AccountScreen() {
 
         <Section title="Library">
           <Row icon={['books.vertical', 'video_library']} label="Open Library" onPress={() => router.navigate('/library')} />
+          <Row icon={['clock.arrow.circlepath', 'history']} label="Watch history" onPress={() => router.push('/history')} />
+          <Row icon={['arrow.down.circle', 'download_for_offline']} label="Downloads" onPress={() => router.push('/downloads')} />
           <Row
             icon={['trash', 'delete']}
             label="Clear watch history"
             danger
             last
-            onPress={() => confirmAction('Clear watch history?', 'Continue Watching will be empty. Your watchlist stays as it is.', 'Clear', clearHistory)}
+            onPress={() => confirmAction('Clear watch history?', account?.provider === 'google' ? 'Everything you watched is removed from this phone, and the anime also from your MewTV account.' : 'Everything you watched is removed from this phone. Your saved titles stay.', 'Clear', clearHistory)}
           />
         </Section>
 
@@ -158,7 +183,7 @@ export default function AccountScreen() {
           <Row icon={['arrow.down.circle', 'system_update']} label="Check for updates" onPress={checkUpdate}>
             {checking ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={s.value}>v{version}</Text>}
           </Row>
-          <Row icon={['globe', 'language']} label="Open MewTV website" onPress={() => Linking.openURL(API_BASE)} />
+          <Row icon={['globe', 'language']} label="Open MewTV website" onPress={() => Linking.openURL(ANIME_API_BASE)} />
           <Row icon={['info.circle', 'info']} label="Data" last>
             <Text style={s.value}>AniList · TMDB</Text>
           </Row>
@@ -173,12 +198,12 @@ export default function AccountScreen() {
   );
 }
 
-function Stat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
+function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [s.stat, pressed && { opacity: 0.8 }]} accessibilityRole={onPress ? 'button' : undefined}>
+    <View style={s.stat}>
       <Text style={s.statValue}>{value}</Text>
       <Text style={s.statLabel}>{label}</Text>
-    </Pressable>
+    </View>
   );
 }
 
@@ -230,22 +255,16 @@ function Seg({ options, labels, value, onChange }: { options: string[]; labels: 
 const hair = StyleSheet.hairlineWidth;
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  profile: { alignItems: 'center', padding: 20, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: hair, borderColor: colors.border, gap: 10 },
-  bigAvatar: { width: 88, height: 88, borderRadius: 44, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.25)' },
-  bigInitial: { fontSize: 36, fontWeight: '900', color: colors.text },
-  nameText: { fontSize: 20, fontWeight: '800', color: colors.text },
-  signOut: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 18, borderRadius: radius.pill, borderWidth: 1, borderColor: 'rgba(248,113,113,0.4)', backgroundColor: 'rgba(239,68,68,0.08)' },
-  signOutText: { fontSize: 13.5, fontWeight: '700', color: '#fca5a5' },
-  nameInput: { minWidth: 200, textAlign: 'center', fontSize: 20, fontWeight: '800', color: colors.text, paddingVertical: 4 },
-  guest: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -4 },
-  guestText: { fontSize: 12, color: colors.muted },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  signIn: { marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: colors.text },
-  signInText: { fontSize: 13.5, fontWeight: '800', color: '#000' },
-  stats: { flexDirection: 'row', gap: 10 },
-  stat: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: hair, borderColor: colors.border, gap: 2 },
-  statValue: { fontSize: 22, fontWeight: '900', color: colors.text, fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 11, color: colors.muted },
+  profile: { alignItems: 'center', paddingTop: 8, gap: 8 },
+  nameText: { marginTop: 4, fontSize: 24, fontWeight: '800', letterSpacing: -0.4, color: colors.text },
+  nameInput: { minWidth: 220, marginTop: 4, textAlign: 'center', fontSize: 22, fontWeight: '800', color: colors.text, paddingVertical: 4 },
+  via: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  viaText: { fontSize: 13.5, color: colors.textDim },
+  expired: { fontSize: 14, lineHeight: 20, color: colors.textDim, textAlign: 'center' },
+  stats: { flexDirection: 'row' },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  statValue: { fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 12, color: colors.muted },
   sectionTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2, color: colors.text },
   card: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: hair, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 14, paddingVertical: 8 },

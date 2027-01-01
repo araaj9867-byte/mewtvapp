@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { detailKey } from "@/lib/api";
 import { removeFromHistory, type HistoryEntry } from "@/lib/history";
+import { enterSide } from "@/lib/side";
 import { colors, radius } from "@/theme";
 import { openWatch } from "./hero";
 import { Icon } from "./icon";
@@ -18,6 +19,12 @@ export function ago(ts: number) {
   return d === 1 ? "yesterday" : `${d}d ago`;
 }
 
+/** Plays on from the saved episode, on the title's own side of the app. */
+function resume(entry: HistoryEntry) {
+  enterSide(entry);
+  openWatch(detailKey(entry), entry.episode, entry.season, entry.id);
+}
+
 /** One "Continue Watching" entry: thumbnail with progress, episode, resume on tap. */
 export function ContinueRow({ entry }: { entry: HistoryEntry }) {
   const isMovie = entry.contentType === "movie" || entry.format === "MOVIE";
@@ -27,9 +34,7 @@ export function ContinueRow({ entry }: { entry: HistoryEntry }) {
   return (
     <View style={s.row}>
       <Pressable
-        onPress={() =>
-          openWatch(detailKey(entry), entry.episode, entry.season, entry.id)
-        }
+        onPress={() => resume(entry)}
         style={({ pressed }) => [s.rowMain, pressed && { opacity: 0.85 }]}
         accessibilityRole="button"
         accessibilityLabel={`Resume ${entry.title} episode ${entry.episode}`}
@@ -70,12 +75,13 @@ export function ContinueRow({ entry }: { entry: HistoryEntry }) {
       </Pressable>
       <View style={{ gap: 6 }}>
         <Pressable
-          onPress={() =>
+          onPress={() => {
+            enterSide(entry);
             router.push({
               pathname: "/detail/[slug]",
               params: { slug: detailKey(entry), id: entry.id },
-            })
-          }
+            });
+          }}
           hitSlop={6}
           style={s.iconBtn}
           accessibilityRole="button"
@@ -84,7 +90,7 @@ export function ContinueRow({ entry }: { entry: HistoryEntry }) {
           <Icon ios="info.circle" md="info" size={17} color={colors.textDim} />
         </Pressable>
         <Pressable
-          onPress={() => removeFromHistory(entry.id)}
+          onPress={() => removeFromHistory(entry)}
           hitSlop={6}
           style={s.iconBtn}
           accessibilityRole="button"
@@ -104,7 +110,7 @@ export function ContinueCard({ entry }: { entry: HistoryEntry }) {
   const progress = entry.totalEpisodes ? Math.min(1, entry.episode / entry.totalEpisodes) : 0;
   return (
     <Pressable
-      onPress={() => openWatch(detailKey(entry), entry.episode, entry.season, entry.id)}
+      onPress={() => resume(entry)}
       style={({ pressed }) => [{ width: 200 }, pressed && { opacity: 0.85 }]}
       accessibilityRole="button"
       accessibilityLabel={`Resume ${entry.title}, ${where}`}

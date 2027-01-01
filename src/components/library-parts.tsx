@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius } from '@/theme';
 import { Icon } from './icon';
@@ -14,65 +14,71 @@ export const STATUS_LABEL: Record<string, string> = {
   completed: 'Completed',
   paused: 'Paused',
   dropped: 'Dropped',
+  movies: 'Movies & series',
+  anime: 'Anime',
 };
 
-/** Anime | Manga switch with an underline under the active tab. */
+/** Text tabs with a line under the open one. They scroll sideways when they don't all fit. */
 export function UnderlineTabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  const { width } = useWindowDimensions();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [places, setPlaces] = useState<Partial<Record<T, number>>>({});
+  const x = places[value];
+  useEffect(() => {
+    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - width / 3), animated: true });
+  }, [x, width]);
   return (
-    <View style={s.tabs} accessibilityRole="tablist">
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={s.tabs} contentContainerStyle={s.tabsIn} accessibilityRole="tablist">
       {tabs.map((t) => {
         const on = t.key === value;
         return (
-          <Pressable key={t.key} onPress={() => onChange(t.key)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+          <Pressable
+            key={t.key}
+            onPress={() => onChange(t.key)}
+            onLayout={(e) => {
+              const at = e.nativeEvent.layout.x;
+              setPlaces((p) => (p[t.key] === at ? p : { ...p, [t.key]: at }));
+            }}
+            style={s.tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}>
             <Text style={[s.tabText, on && s.tabOn]}>{t.label}</Text>
             <View style={[s.underline, on && s.underlineOn]} />
           </Pressable>
         );
       })}
+    </ScrollView>
+  );
+}
+
+/** How many there are on the left, one action on the right. */
+export function ListBar({ count, action, icon, onAction, danger }: { count: string; action?: string; icon?: ReactNode; onAction?: () => void; danger?: boolean }) {
+  return (
+    <View style={s.bar}>
+      <Text style={s.barCount} numberOfLines={1}>
+        {count}
+      </Text>
+      {!!action && (
+        <Pressable onPress={onAction} hitSlop={10} style={({ pressed }) => [s.barAction, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+          {icon}
+          <Text style={[s.barActionText, danger && { color: '#f87171' }]}>{action}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
-/** Half-width shortcut: icon, name, one line of status. Two of them share a row. */
-export function ShortcutTile({ icon, title, subtitle, onPress }: { icon: ReactNode; title: string; subtitle: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`}>
-      {icon}
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={s.tileTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        <Text style={s.tileSub} numberOfLines={1}>
-          {subtitle}
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
-/** One quiet line with leading art and a chevron. */
-export function LinkRow({ lead, title, onPress }: { lead: ReactNode; title: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.link, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={title}>
-      {lead}
-      <Text style={s.linkText} numberOfLines={1}>
-        {title}
-      </Text>
-      <Icon ios="chevron.right" md="chevron_right" size={18} color={colors.muted} />
-    </Pressable>
-  );
-}
-
-/** Horizontal "All · 0  Watching · 0 …" filter chips. */
+/** Horizontal "All 24  Watching 3 …" filter chips; empty lists are left out. */
 export function StatusChips<T extends string>({ items, value, counts, onChange }: { items: readonly T[]; value: T; counts: Record<string, number>; onChange: (v: T) => void }) {
+  const shown = items.filter((k) => counts[k] || k === value || k === 'all'); // no dead ends like "Dropped 0"
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} style={{ marginHorizontal: -16 }}>
-      {items.map((k) => {
+      {shown.map((k) => {
         const on = k === value;
         return (
           <Pressable key={k} onPress={() => onChange(k)} style={[s.chip, on && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
             <Text style={[s.chipText, on && s.chipTextOn]}>
-              {STATUS_LABEL[k]} · {counts[k] ?? 0}
+              {STATUS_LABEL[k]} {counts[k] ?? 0}
             </Text>
           </Pressable>
         );
@@ -81,11 +87,14 @@ export function StatusChips<T extends string>({ items, value, counts, onChange }
   );
 }
 
-/** Bottom sheet to move a title to another list, or remove it. */
+export type Counter = { label: string; value: number; total?: number | null; onChange: (v: number) => void };
+
+/** Bottom sheet to move a title to another list, correct how far you are, or remove it. */
 export function StatusSheet<T extends string>({
   title,
   statuses,
   current,
+  counter,
   onPick,
   onRemove,
   onClose,
@@ -93,6 +102,7 @@ export function StatusSheet<T extends string>({
   title: string | null;
   statuses: readonly T[];
   current?: T;
+  counter?: Counter;
   onPick: (v: T) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -106,8 +116,21 @@ export function StatusSheet<T extends string>({
         <Text style={s.sheetTitle} numberOfLines={1}>
           {title}
         </Text>
+        {counter && (
+          <View style={s.counter}>
+            <Text style={s.optionText}>{counter.label}</Text>
+            <View style={s.stepper}>
+              <Step label={`One less: ${counter.label}`} disabled={counter.value <= 0} onPress={() => counter.onChange(counter.value - 1)} icon={<Icon ios="minus" md="remove" size={18} />} />
+              <Text style={s.stepText}>
+                {counter.value}
+                {counter.total ? <Text style={{ color: colors.muted }}> / {counter.total}</Text> : null}
+              </Text>
+              <Step label={`One more: ${counter.label}`} disabled={!!counter.total && counter.value >= counter.total} onPress={() => counter.onChange(counter.value + 1)} icon={<Icon ios="plus" md="add" size={18} />} />
+            </View>
+          </View>
+        )}
         {statuses.map((k) => (
-          <Pressable key={k} onPress={() => onPick(k)} style={({ pressed }) => [s.option, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button">
+          <Pressable key={k} onPress={() => onPick(k)} style={({ pressed }) => [s.option, pressed && { backgroundColor: 'rgba(255,255,255,0.06)' }]} accessibilityRole="button" accessibilityState={{ selected: k === current }}>
             <Text style={s.optionText}>{STATUS_LABEL[k]}</Text>
             {k === current && <Icon ios="checkmark" md="check" size={18} color={colors.text} />}
           </Pressable>
@@ -120,27 +143,26 @@ export function StatusSheet<T extends string>({
   );
 }
 
+function Step({ label, icon, onPress, disabled }: { label: string; icon: ReactNode; onPress: () => void; disabled: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} style={({ pressed }) => [s.step, pressed && { opacity: 0.7 }, disabled && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={label}>
+      {icon}
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
-  tabs: { flexDirection: 'row', borderBottomWidth: hair, borderBottomColor: colors.border },
-  tab: { flex: 1, alignItems: 'center', paddingTop: 10 },
-  tabText: { fontSize: 15, fontWeight: '600', color: colors.muted, paddingBottom: 10 },
-  tabOn: { color: colors.text, fontWeight: '700' },
-  underline: { height: 2.5, width: 48, borderRadius: 2, backgroundColor: 'transparent' },
+  tabs: { flexGrow: 0, borderBottomWidth: hair, borderBottomColor: colors.border },
+  tabsIn: { flexGrow: 1, justifyContent: 'space-between', paddingHorizontal: 8 },
+  tab: { alignItems: 'center', paddingTop: 12, paddingHorizontal: 8 },
+  tabText: { fontSize: 14.5, fontWeight: '600', color: colors.muted, paddingBottom: 11 },
+  tabOn: { color: colors.text },
+  underline: { height: 2.5, alignSelf: 'stretch', borderRadius: 2, backgroundColor: 'transparent' },
   underlineOn: { backgroundColor: colors.text },
-  tile: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 60,
-    paddingHorizontal: 12,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-  },
-  tileTitle: { fontSize: 14.5, fontWeight: '700', color: colors.text },
-  tileSub: { fontSize: 12, color: colors.muted, fontVariant: ['tabular-nums'] },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  linkText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textDim },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 28 },
+  barCount: { flexShrink: 1, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
+  barAction: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 },
+  barActionText: { fontSize: 13, fontWeight: '700', color: colors.textDim },
   chips: { gap: 8, paddingHorizontal: 16 },
   chip: { height: 32, paddingHorizontal: 13, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: hair, borderColor: colors.border },
   chipOn: { backgroundColor: colors.text, borderColor: colors.text },
@@ -163,5 +185,9 @@ const s = StyleSheet.create({
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.25)', marginBottom: 12 },
   sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.text, paddingHorizontal: 12, marginBottom: 6 },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 50, paddingHorizontal: 12, borderRadius: 10 },
+  counter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingHorizontal: 12, marginBottom: 4, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.05)' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  step: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  stepText: { minWidth: 56, textAlign: 'center', fontSize: 15, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
   optionText: { fontSize: 15, fontWeight: '600', color: colors.text },
 });

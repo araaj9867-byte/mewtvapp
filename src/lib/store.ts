@@ -17,10 +17,13 @@ export function createStore<T>(key: string, initial: T) {
   const listeners = new Set<() => void>();
   const subscribe = (l: () => void) => {
     listeners.add(l);
-    return () => listeners.delete(l);
+    return () => {
+      listeners.delete(l);
+    };
   };
   return {
     get: () => value,
+    subscribe,
     set(next: T) {
       value = next;
       try {

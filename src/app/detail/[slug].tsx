@@ -62,8 +62,8 @@ export default function DetailScreen() {
   const media: MediaDetail | undefined = data?.media ?? preview;
   const isMovieMedia = !!media && (media.contentType === 'movie' || media.format === 'MOVIE');
   const movieDl = useDownloadItem(media && isMovieMedia ? downloadIdFor('movie', media.id) : '');
-  const saved = useInWatchlist(media?.id ?? '');
-  const resume = useHistory().find((h) => h.id === media?.id);
+  const saved = useInWatchlist(media?.id ?? '', mode);
+  const resume = useHistory().find((h) => h.id === media?.id && h.side === mode);
 
   // Card → detail flight.
   const [hero, setHero] = useState<Hero | null>(() => takeHero(slug));
