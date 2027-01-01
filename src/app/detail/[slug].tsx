@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -51,6 +51,7 @@ function airTarget(v: MediaDetail['nextAirTime']) {
 
 export default function DetailScreen() {
   const mode = useAppMode();
+  const queryClient = useQueryClient();
   const { slug, id: fallbackId } = useLocalSearchParams<{ slug: string; id?: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -84,6 +85,19 @@ export default function DetailScreen() {
 
   const [scrollY] = useState(() => new Animated.Value(0));
   const [dlPickerOpen, setDlPickerOpen] = useState(false);
+
+  // Pre-scrape streams as soon as the detail page opens so "Watch now" starts instantly
+  const prefetchSeason = resume?.season ?? media?.seasons?.[0]?.seasonNumber ?? 1;
+  const prefetchEp = resume?.episode ?? 1;
+  useEffect(() => {
+    if (mode !== 'movies' || !media?.id) return;
+    void queryClient.prefetchQuery({
+      queryKey: ['direct-streams', media.id, isMovieMedia ? 0 : prefetchSeason, isMovieMedia ? 1 : prefetchEp],
+      queryFn: () =>
+        api.directStreams(isMovieMedia ? 'movie' : 'tv', media.id, prefetchSeason, isMovieMedia ? 1 : prefetchEp),
+      staleTime: 10 * 60_000,
+    });
+  }, [mode, media?.id, isMovieMedia, prefetchSeason, prefetchEp, queryClient]);
   const bannerH = Math.round(Math.min(Math.max(width * 0.62, 230), 360));
   const barOpacity = scrollY.interpolate({ inputRange: [bannerH - 110, bannerH - 50], outputRange: [0, 1], extrapolate: 'clamp' });
 

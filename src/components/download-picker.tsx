@@ -65,10 +65,10 @@ export function DownloadPickerSheet({
   }, [visible, anim]);
 
   const q = useQuery({
-    queryKey: ['download-streams', contentType, mediaId, seasonNum, episodeNum],
+    queryKey: ['direct-streams', mediaId, contentType === 'movie' ? 0 : seasonNum, contentType === 'movie' ? 1 : episodeNum],
     queryFn: () => api.directStreams(contentType, mediaId, seasonNum, episodeNum),
     enabled: visible && !!mediaId,
-    staleTime: 5 * 60_000,
+    staleTime: 10 * 60_000,
   });
 
   // Group streams by language, sorted highest quality first, deduplicated by (language, quality)

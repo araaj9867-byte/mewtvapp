@@ -84,6 +84,7 @@ export function AppHeader({ back, collapse, title, subtitle, plain, children }: 
           </Pressable>
         )}
         <View style={{ flex: 1, minWidth: 4 }} />
+        {!back && !title && <LiveButton compact={compact} />}
         {!back && !title && <ModeSwitch compact={compact} />}
         {!title && !plain && <RandomButton compact={compact} />}
         {!plain && <AccountButton compact={compact} />}
@@ -104,6 +105,20 @@ function SquareButton({ onPress, label, icon, busy, compact }: { onPress: () => 
   return (
     <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [s.square, compact && s.squareCompact, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={label}>
       {busy ? <ActivityIndicator size="small" color={colors.text} /> : icon}
+    </Pressable>
+  );
+}
+
+function LiveButton({ compact }: { compact?: boolean }) {
+  return (
+    <Pressable
+      onPress={() => router.push('/live')}
+      hitSlop={4}
+      style={({ pressed }) => [s.liveBtn, compact && s.liveBtnCompact, pressed && s.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel="Live Sports">
+      <View style={s.liveDot} />
+      <Text style={[s.liveTxt, compact && { fontSize: 10 }]}>LIVE</Text>
     </Pressable>
   );
 }
@@ -205,6 +220,20 @@ const s = StyleSheet.create({
   avatarImg: { width: '100%', height: '100%' },
   initial: { fontSize: 16, fontWeight: '800', color: colors.text },
   pressed: { opacity: 0.7, transform: [{ scale: 0.95 }] },
+  liveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: 999,
+    backgroundColor: 'rgba(239,68,68,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.4)',
+  },
+  liveBtnCompact: { paddingHorizontal: 7, height: 32, gap: 4 },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#ef4444' },
+  liveTxt: { fontSize: 11, fontWeight: '800', color: '#fca5a5', letterSpacing: 0.4 },
   modePill: {
     flexDirection: 'row',
     alignItems: 'center',
