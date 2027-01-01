@@ -142,8 +142,8 @@ function RandomButton({ compact }: { compact?: boolean }) {
       const id = String(await randomAnimeId());
       router.push({ pathname: '/detail/[slug]', params: { slug: id, id } });
     } catch {
-      if (Platform.OS === 'web') globalThis.alert?.('Abhi random title nahi mila. Internet check karo.');
-      else Alert.alert('Surprise me', 'Abhi nahi mila. Internet check karke dobara try karo.');
+      if (Platform.OS === 'web') globalThis.alert?.('Could not find a random title right now. Please check your internet.');
+      else Alert.alert('Surprise me', 'Could not load a random title. Please check your internet and try again.');
     } finally {
       setBusy(false);
     }

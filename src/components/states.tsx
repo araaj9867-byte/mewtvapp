@@ -13,9 +13,9 @@ export function Loading({ label }: { label?: string }) {
 export function ErrorState({ message, onRetry }: { message?: string; onRetry?: () => void }) {
   return (
     <View style={s.center}>
-      <Text style={type.h2}>Kuch gadbad ho gayi</Text>
+      <Text style={type.h2}>Something went wrong</Text>
       <Text style={[type.small, { marginTop: 6, textAlign: 'center', maxWidth: 280 }]}>
-        {message || 'Server se data nahi mila. Internet check karo aur dobara try karo.'}
+        {message || 'Could not reach the server. Please check your internet and try again.'}
       </Text>
       {onRetry && (
         <Pressable onPress={onRetry} style={({ pressed }) => [s.btn, pressed && { opacity: 0.8 }]} accessibilityRole="button">

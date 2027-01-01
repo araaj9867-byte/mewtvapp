@@ -73,7 +73,7 @@ function ReleasesView() {
         </View>
       ) : q.isError ? (
         <View style={{ flex: 1, paddingTop: hdr.height }}>
-          <ErrorState message="Releases load nahi hue." onRetry={() => q.refetch()} />
+          <ErrorState message="Failed to load releases." onRetry={() => q.refetch()} />
         </View>
       ) : (
         <Animated.FlatList
@@ -131,7 +131,7 @@ function AnimeScheduleView() {
         </View>
       ) : q.isError ? (
         <View style={{ flex: 1, paddingTop: hdr.height }}>
-          <ErrorState message="Schedule load nahi hua. Internet check karo." onRetry={() => q.refetch()} />
+          <ErrorState message="Failed to load schedule. Please check your internet." onRetry={() => q.refetch()} />
         </View>
       ) : (
         <Animated.FlatList

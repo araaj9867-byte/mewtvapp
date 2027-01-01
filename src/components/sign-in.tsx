@@ -57,7 +57,7 @@ export function SignIn({ onGuest }: { onGuest: () => void }) {
     try {
       await fn();
     } catch (e) {
-      if (!(e instanceof AuthCancelled)) setError(e instanceof AuthSetupError || e instanceof Error ? e.message : 'Sign-in nahi ho paaya. Dobara try karo.');
+      if (!(e instanceof AuthCancelled)) setError(e instanceof AuthSetupError || e instanceof Error ? e.message : 'Sign-in failed. Please try again.');
     } finally {
       setBusy(null);
     }

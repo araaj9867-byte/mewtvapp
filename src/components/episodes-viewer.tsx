@@ -116,7 +116,7 @@ export function EpisodesViewer({
         </View>
       ) : error ? (
         <View style={s.error}>
-          <Text style={{ color: '#fca5a5', fontSize: 13 }}>Season load nahi hua.</Text>
+          <Text style={{ color: '#fca5a5', fontSize: 13 }}>Failed to load season.</Text>
           <Pressable onPress={() => refetch()} style={s.retry}>
             <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>Retry</Text>
           </Pressable>

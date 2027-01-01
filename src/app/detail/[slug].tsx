@@ -206,7 +206,7 @@ export default function DetailScreen() {
           {isError && !data && (
             <Pressable onPress={() => refetch()} style={s.loadingMore} accessibilityRole="button">
               <Icon ios="arrow.clockwise" md="refresh" size={16} color={colors.muted} />
-              <Text style={s.loadingText}>Details load nahi hue. Retry ke liye dabao.</Text>
+              <Text style={s.loadingText}>Could not load details. Tap to retry.</Text>
             </Pressable>
           )}
         </View>

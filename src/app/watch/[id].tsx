@@ -62,7 +62,7 @@ export default function WatchScreen() {
     return (
       <View style={s.root}>
         <AppHeader back />
-        <Loading label="Player load ho raha hai…" />
+        <Loading label="Loading player…" />
       </View>
     );
   if (detail.isError || !media)

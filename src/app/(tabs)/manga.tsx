@@ -64,7 +64,7 @@ function SeriesView() {
         </View>
       ) : q.isError ? (
         <View style={{ flex: 1, paddingTop: hdr.height }}>
-          <ErrorState message="TV Series load nahi hue." onRetry={() => q.refetch()} />
+          <ErrorState message="Failed to load TV Series." onRetry={() => q.refetch()} />
         </View>
       ) : (
         <Animated.FlatList
@@ -123,7 +123,7 @@ function MangaView() {
         </View>
       ) : q.isError ? (
         <View style={{ flex: 1, paddingTop: hdr.height }}>
-          <ErrorState message="Manga load nahi hua. Internet check karo." onRetry={() => q.refetch()} />
+          <ErrorState message="Failed to load Manga. Please check your internet." onRetry={() => q.refetch()} />
         </View>
       ) : (
         <Animated.FlatList

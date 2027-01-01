@@ -58,10 +58,10 @@ export default function AccountScreen() {
       const url = Platform.OS === 'ios' ? v.iosUrl : v.androidUrl;
       if (compareVersions(v.latest, version) > 0) {
         if (url) Linking.openURL(absolute(url));
-        else notify('Update available', `Version ${v.latest} aa gaya hai.`);
+        else notify('Update available', `Version ${v.latest} is now available.`);
       } else notify('Up to date', `Aap latest version (${version}) pe ho.`);
     } catch {
-      notify('Check failed', 'Server se baat nahi ho paayi. Internet check karo.');
+      notify('Check failed', 'Could not reach the server. Please check your internet connection.');
     } finally {
       setChecking(false);
     }

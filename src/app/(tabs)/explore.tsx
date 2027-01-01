@@ -89,8 +89,8 @@ export default function ExploreScreen() {
       ) : !results.length && !search.isFetching ? (
         <View style={[s.empty, { paddingTop: hdr.height }]}>
           <Icon ios="questionmark.circle" md="search_off" size={34} color={colors.faint} />
-          <Text style={[type.h2, { marginTop: 12 }]}>Kuch nahi mila</Text>
-          <Text style={[type.small, { marginTop: 4 }]}>“{query}” ke liye koi result nahi.</Text>
+          <Text style={[type.h2, { marginTop: 12 }]}>Nothing found</Text>
+          <Text style={[type.small, { marginTop: 4 }]}>No results for “{query}”.</Text>
         </View>
       ) : (
         <Animated.FlatList
@@ -183,7 +183,7 @@ function Browse({ onGenre, bottom, hdr }: { onGenre: (g: string) => void; bottom
           </View>
         </View>
       ) : isError ? (
-        <ErrorState message="Lists load nahi hui. Internet check karo." onRetry={() => { refetch(); }} />
+        <ErrorState message="Failed to load lists. Please check your internet." onRetry={() => { refetch(); }} />
       ) : isAnime && animeQ.data ? (
         <>
           <AlRow title={`Popular in ${animeQ.data.season}`} subtitle="This season's most watched" items={animeQ.data.seasonal} />

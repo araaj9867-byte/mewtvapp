@@ -68,14 +68,14 @@ export async function signInWebsite(identifier: string, password: string) {
       body: JSON.stringify({ identifier: identifier.trim(), password }),
     });
   } catch {
-    throw new Error('MewTV server tak nahi pahunch paaye. Internet aur server check karo.');
+    throw new Error('Could not reach MewTV server. Please check your internet connection.');
   }
   const data = (await res.json().catch(() => ({}))) as {
     token?: string;
     error?: string;
     user?: { id?: string | number; _id?: string; username?: string; email?: string; avatar?: string | null };
   };
-  if (!res.ok || !data.token) throw new Error(data.error || 'Email/username ya password galat hai.');
+  if (!res.ok || !data.token) throw new Error(data.error || 'Incorrect email/username or password.');
   const u = data.user ?? {};
   save({ provider: 'mewtv', userId: String(u.id ?? u._id ?? identifier), name: u.username || identifier.split('@')[0], avatar: u.avatar ?? null }, data.token);
 }
@@ -83,10 +83,10 @@ export async function signInWebsite(identifier: string, password: string) {
 // ── AniList (implicit grant) ───────────────────────────────────────────
 export async function signInAniList() {
   const clientId = process.env.EXPO_PUBLIC_ANILIST_CLIENT_ID;
-  if (!clientId) throw new AuthSetupError('AniList client ID set nahi hai. .env mein EXPO_PUBLIC_ANILIST_CLIENT_ID daalo (README dekho).');
+  if (!clientId) throw new AuthSetupError('AniList client ID is not configured. Set EXPO_PUBLIC_ANILIST_CLIENT_ID in .env.');
   const p = await openAuth(`https://anilist.co/api/v2/oauth/authorize?client_id=${encodeURIComponent(clientId)}&response_type=token`);
   const token = p.get('access_token');
-  if (!token) throw new Error(p.get('error_description') || 'AniList ne token nahi diya.');
+  if (!token) throw new Error(p.get('error_description') || 'AniList did not return a token.');
   const res = await fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${token}` },
@@ -94,7 +94,7 @@ export async function signInAniList() {
   });
   const json = (await res.json()) as { data?: { Viewer: { id: number; name: string; avatar: { large: string | null } } } };
   const v = json.data?.Viewer;
-  if (!v) throw new Error('AniList profile load nahi hua.');
+  if (!v) throw new Error('Failed to load AniList profile.');
   save({ provider: 'anilist', userId: String(v.id), name: v.name, avatar: v.avatar.large }, token);
 }
 
@@ -113,16 +113,16 @@ function base64url(bytes: Uint8Array) {
 
 export async function signInMal() {
   const clientId = process.env.EXPO_PUBLIC_MAL_CLIENT_ID;
-  if (!clientId) throw new AuthSetupError('MyAnimeList client ID set nahi hai. .env mein EXPO_PUBLIC_MAL_CLIENT_ID daalo (README dekho).');
+  if (!clientId) throw new AuthSetupError('MyAnimeList client ID is not configured. Set EXPO_PUBLIC_MAL_CLIENT_ID in .env.');
   const verifier = base64url(getRandomBytes(48)); // MAL only supports the "plain" challenge
   const state = randomUUID();
   const redirect = redirectUri();
   const p = await openAuth(
     `https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}&code_challenge=${verifier}&code_challenge_method=plain&state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,
   );
-  if (p.get('state') !== state) throw new Error('Sign-in verify nahi hua, dobara try karo.');
+  if (p.get('state') !== state) throw new Error('Could not verify sign-in. Please try again.');
   const code = p.get('code');
-  if (!code) throw new Error(p.get('error_description') || 'MyAnimeList ne code nahi diya.');
+  if (!code) throw new Error(p.get('error_description') || 'MyAnimeList did not return an auth code.');
   const body = new URLSearchParams({ client_id: clientId, grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect });
   const tokRes = await fetch('https://myanimelist.net/v1/oauth2/token', {
     method: 'POST',
@@ -130,12 +130,12 @@ export async function signInMal() {
     body: body.toString(),
   });
   const tok = (await tokRes.json()) as { access_token?: string; error?: string; message?: string };
-  if (!tok.access_token) throw new Error(tok.message || tok.error || 'MyAnimeList token nahi mila.');
+  if (!tok.access_token) throw new Error(tok.message || tok.error || 'Failed to get MyAnimeList token.');
   const me = (await (await fetch('https://api.myanimelist.net/v2/users/@me?fields=picture', { headers: { Authorization: `Bearer ${tok.access_token}` } })).json()) as {
     id?: number;
     name?: string;
     picture?: string;
   };
-  if (!me.id) throw new Error('MyAnimeList profile load nahi hua.');
+  if (!me.id) throw new Error('Failed to load MyAnimeList profile.');
   save({ provider: 'mal', userId: String(me.id), name: me.name ?? 'MAL user', avatar: me.picture ?? null }, tok.access_token);
 }
