@@ -30,7 +30,7 @@ async function animeGet<T>(path: string, timeoutMs = 15000): Promise<T> {
 export const api = {
   home: (): Promise<HomeData> => (getAppMode() === 'anime' ? animeGet<HomeData>('/api/app/home') : fetchHome()),
   detail: (slug: string, fallbackId?: string): Promise<DetailResponse> =>
-    getAppMode() === 'anime'
+    getAppMode() === 'anime' && !/^(movie|tv)[_-]\d+$/i.test(slug)
       ? animeGet<DetailResponse>(
           `/api/app/detail/${encodeURIComponent(slug)}${fallbackId && fallbackId !== slug ? `?id=${encodeURIComponent(fallbackId)}` : ''}`,
         )
@@ -62,6 +62,17 @@ export const api = {
     } finally {
       clearTimeout(timer);
     }
+  },
+  directStreams: async (type: ContentType, id: string, season = 1, episode = 1) => {
+    const qs = new URLSearchParams({ type, id, s: String(season), ep: String(episode) });
+    const res = await fetch(`${EMBED_BASE}/api/app/stream?${qs.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`Stream fetch failed (${res.status})`);
+    return (await res.json()) as {
+      streams: Array<{ url: string; type: 'mp4' | 'hls'; quality: string; language: string; headers?: Record<string, string> }>;
+      captions: Array<{ label: string; lang: string; url: string }>;
+    };
   },
 };
 

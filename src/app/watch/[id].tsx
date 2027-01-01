@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader } from '@/components/app-header';
+import { ToggleChip } from '@/components/buttons';
 import { ContentCard } from '@/components/cards';
 import { CastRow } from '@/components/cast';
+import { NativePlayer } from '@/components/native-player';
 import { Player } from '@/components/player';
 import { ErrorState, Loading } from '@/components/states';
 import { AboutSection, AiringLine, EpisodesPanel, PlayerToolbar, Section, SourcePicker, ToolbarButton, ToolbarDivider } from '@/components/watch-parts';
@@ -38,10 +40,20 @@ export default function WatchScreen() {
   const [track, setTrack] = useState<Track>(() => getPrefs().track);
   const [autoSkip, setAutoSkip] = useState(() => getPrefs().autoSkip);
   const [autoNext, setAutoNext] = useState(() => getPrefs().autoNext);
+  const [selectedLang, setSelectedLang] = useState<string | null>(null);
+  const [selectedQuality, setSelectedQuality] = useState<string | null>(null);
 
   const detail = useQuery({ queryKey: ['detail', mode, params.id], queryFn: () => api.detail(params.id, params.fid) });
   const media = detail.data?.media;
   const isTv = !!media && media.contentType !== 'movie' && media.format !== 'MOVIE';
+  const useDirectNative = Platform.OS !== 'web' && mode === 'movies' && !!media;
+
+  const directQ = useQuery({
+    queryKey: ['direct-streams', media?.id, isTv ? seasonNum : 0, isTv ? episodeNum : 1],
+    queryFn: () => api.directStreams(isTv ? 'tv' : 'movie', media!.id, seasonNum, isTv ? episodeNum : 1),
+    enabled: useDirectNative,
+    staleTime: 10 * 60_000,
+  });
   const inline = detail.data?.season?.seasonNumber === seasonNum && detail.data.season.episodes?.length ? detail.data.season : null;
   const seasonQ = useQuery({
     queryKey: ['season', mode, media?.id, seasonNum],
@@ -102,9 +114,30 @@ export default function WatchScreen() {
     autoNext,
   });
 
+  const directStreams = directQ.data?.streams ?? [];
+  const langs = Array.from(new Set(directStreams.map((x) => x.language)));
+  const activeLang = selectedLang && langs.includes(selectedLang) ? selectedLang : (langs.includes('English') ? 'English' : langs[0] ?? 'English');
+  const langStreams = directStreams.filter((x) => x.language === activeLang);
+  const qualities = Array.from(new Set(langStreams.map((x) => x.quality)));
+  const activeQuality = selectedQuality && qualities.includes(selectedQuality) ? selectedQuality : (qualities[0] ?? '');
+  const activeDirect = langStreams.find((x) => x.quality === activeQuality) ?? directStreams[0] ?? null;
+
   const player = (
     <View style={[s.player, landscape ? { flex: 1 } : { aspectRatio: 16 / 9 }]}>
-      <Player uri={uri} />
+      {useDirectNative && activeDirect ? (
+        <NativePlayer
+          source={activeDirect}
+          onEnded={() => {
+            if (autoNext && isTv && hasNext) setEpisodeNum(episodeNum + 1);
+          }}
+        />
+      ) : useDirectNative && directQ.isPending ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color="#fff" />
+        </View>
+      ) : (
+        <Player uri={uri} />
+      )}
     </View>
   );
 
@@ -136,6 +169,27 @@ export default function WatchScreen() {
       )}
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {useDirectNative && directStreams.length > 0 && (
+          <>
+            <View style={{ gap: 10 }}>
+              {langs.length > 1 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {langs.map((l) => (
+                    <ToggleChip key={l} label={l} active={l === activeLang} onPress={() => setSelectedLang(l)} />
+                  ))}
+                </ScrollView>
+              )}
+              {qualities.length > 1 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {qualities.map((q) => (
+                    <ToggleChip key={q} label={q} active={q === activeQuality} onPress={() => setSelectedQuality(q)} />
+                  ))}
+                </ScrollView>
+              )}
+            </View>
+            <View style={s.divider} />
+          </>
+        )}
         {mode === 'anime' && (
           <>
             <SourcePicker
