@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as ScreenOrientation from 'expo-screen-orientation';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader } from '@/components/app-header';
-import { ToggleChip } from '@/components/buttons';
 import { ContentCard } from '@/components/cards';
 import { CastRow } from '@/components/cast';
+import { Icon } from '@/components/icon';
 import { NativePlayer } from '@/components/native-player';
 import { Player } from '@/components/player';
 import { ErrorState, Loading } from '@/components/states';
@@ -32,7 +34,17 @@ export default function WatchScreen() {
   const params = useLocalSearchParams<{ id: string; ep?: string; season?: string; fid?: string }>();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const landscape = width > height;
+  const isMobileNative = Platform.OS !== 'web';
+  const landscape = isMobileNative || width > height;
+
+  // Auto-rotate to landscape fullscreen immediately when Watch opens on mobile
+  useEffect(() => {
+    if (!isMobileNative) return;
+    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+    return () => {
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    };
+  }, [isMobileNative]);
 
   const [episodeNum, setEpisodeNum] = useState(Math.max(1, Number(params.ep) || 1));
   const [seasonNum, setSeasonNum] = useState(Math.max(1, Number(params.season) || 1));
@@ -40,8 +52,6 @@ export default function WatchScreen() {
   const [track, setTrack] = useState<Track>(() => getPrefs().track);
   const [autoSkip, setAutoSkip] = useState(() => getPrefs().autoSkip);
   const [autoNext, setAutoNext] = useState(() => getPrefs().autoNext);
-  const [selectedLang, setSelectedLang] = useState<string | null>(null);
-  const [selectedQuality, setSelectedQuality] = useState<string | null>(null);
 
   const detail = useQuery({ queryKey: ['detail', mode, params.id], queryFn: () => api.detail(params.id, params.fid) });
   const media = detail.data?.media;
@@ -115,18 +125,28 @@ export default function WatchScreen() {
   });
 
   const directStreams = directQ.data?.streams ?? [];
-  const langs = Array.from(new Set(directStreams.map((x) => x.language)));
-  const activeLang = selectedLang && langs.includes(selectedLang) ? selectedLang : (langs.includes('English') ? 'English' : langs[0] ?? 'English');
-  const langStreams = directStreams.filter((x) => x.language === activeLang);
-  const qualities = Array.from(new Set(langStreams.map((x) => x.quality)));
-  const activeQuality = selectedQuality && qualities.includes(selectedQuality) ? selectedQuality : (qualities[0] ?? '');
-  const activeDirect = langStreams.find((x) => x.quality === activeQuality) ?? directStreams[0] ?? null;
+  const directCaptions = directQ.data?.captions ?? [];
 
   const player = (
     <View style={[s.player, landscape ? { flex: 1 } : { aspectRatio: 16 / 9 }]}>
-      {useDirectNative && activeDirect ? (
+      {useDirectNative && directStreams.length > 0 ? (
         <NativePlayer
-          source={activeDirect}
+          title={isTv ? `${media.title} · S${seasonNum} E${episodeNum}` : media.title}
+          streams={directStreams}
+          captions={directCaptions}
+          seasons={isTv ? (media.seasons ?? []) : []}
+          seasonNum={seasonNum}
+          episodeNum={episodeNum}
+          episodes={isTv ? episodes : []}
+          onSelectSeason={(sn) => {
+            setSeasonNum(sn);
+            setEpisodeNum(1);
+          }}
+          onSelectEpisode={(sn, ep) => {
+            setSeasonNum(sn);
+            setEpisodeNum(ep);
+          }}
+          onBack={() => router.back()}
           onEnded={() => {
             if (autoNext && isTv && hasNext) setEpisodeNum(episodeNum + 1);
           }}
@@ -141,8 +161,33 @@ export default function WatchScreen() {
     </View>
   );
 
-  // Rotated phone: just the player, edge to edge.
-  if (landscape) return <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top }}>{player}</View>;
+  // Mobile native OR rotated phone: direct fullscreen player, edge to edge.
+  if (landscape) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <StatusBar hidden={isMobileNative} />
+        {player}
+        {(!useDirectNative || !directStreams.length) && isMobileNative && (
+          <Pressable
+            onPress={() => router.back()}
+            style={{
+              position: 'absolute',
+              top: Math.max(insets.top, 12),
+              left: Math.max(insets.left, 14),
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: 'rgba(0,0,0,0.65)',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            accessibilityLabel="Go back">
+            <Icon ios="chevron.left" md="arrow_back" size={20} color="#fff" />
+          </Pressable>
+        )}
+      </View>
+    );
+  }
 
   const epLabel = !isTv ? 'the movie' : seasonNum === 0 ? `Special ${episodeNum}` : seasonNum === 99 ? `OVA ${episodeNum}` : `Episode ${episodeNum}`;
   const epName = current && !isGenericName(current.name) ? current.name : null;
@@ -169,27 +214,6 @@ export default function WatchScreen() {
       )}
 
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {useDirectNative && directStreams.length > 0 && (
-          <>
-            <View style={{ gap: 10 }}>
-              {langs.length > 1 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                  {langs.map((l) => (
-                    <ToggleChip key={l} label={l} active={l === activeLang} onPress={() => setSelectedLang(l)} />
-                  ))}
-                </ScrollView>
-              )}
-              {qualities.length > 1 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                  {qualities.map((q) => (
-                    <ToggleChip key={q} label={q} active={q === activeQuality} onPress={() => setSelectedQuality(q)} />
-                  ))}
-                </ScrollView>
-              )}
-            </View>
-            <View style={s.divider} />
-          </>
-        )}
         {mode === 'anime' && (
           <>
             <SourcePicker
